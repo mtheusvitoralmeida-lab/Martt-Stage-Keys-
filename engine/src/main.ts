@@ -464,6 +464,17 @@ function savePreset(): void {
   const ok = saveUserPreset({ ...p, factory: false });
   toast(ok ? `PRESET SALVO: ${p.name.toUpperCase()}` : "FALHA AO SALVAR");
 }
+function overwritePreset(): void {
+  const p = currentPreset();
+  if (p.factory) {
+    // Overwrite em um factory cria uma cópia editável, sem destruir o som original.
+    savePresetAs();
+    return;
+  }
+  const ok = saveUserPreset({ ...p, factory: false, updatedAt: Date.now() });
+  toast(ok ? `OVERWRITE: ${p.name.toUpperCase()}` : "FALHA AO ATUALIZAR");
+  schedulePersist();
+}
 
 function savePresetAs(): void {
   const name = prompt("Nome do novo preset:", `${currentPreset().name} 2`);
@@ -856,6 +867,7 @@ const libDeps: LibPanelDeps = {
     setSf2Tab: (tab) => store.patchUi({ sf2Tab: tab }),
     loadPreset,
     savePreset,
+    overwritePreset,
     savePresetAs,
     duplicatePreset,
     deletePreset,

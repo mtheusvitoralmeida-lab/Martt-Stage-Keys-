@@ -26,6 +26,7 @@ export interface LibActions {
   setSf2Tab(tab: "FACTORY" | "MYSF2" | "IMPORTED" | "FAVORITES"): void;
   loadPreset(id: string): void;
   savePreset(): void;
+  overwritePreset(): void;
   savePresetAs(): void;
   duplicatePreset(id: string): void;
   deletePreset(id: string): void;
@@ -231,6 +232,7 @@ export function buildPresetPanel(deps: LibPanelDeps): Panel {
 
   const actionsRow = h("div", "actions-row");
   actionsRow.appendChild(button("SAVE", () => deps.actions.savePreset(), "primary"));
+  actionsRow.appendChild(button("OVERWRITE", () => deps.actions.overwritePreset(), "accent-outline"));
   actionsRow.appendChild(button("SAVE AS", () => deps.actions.savePresetAs()));
   actionsRow.appendChild(button("DUPLICATE", () => deps.actions.duplicatePreset(currentId)));
   actionsRow.appendChild(button("DELETE", () => deps.actions.deletePreset(currentId), "danger"));
@@ -248,6 +250,15 @@ export function buildPresetPanel(deps: LibPanelDeps): Panel {
   });
 
   const list = h("div", "list");
+  const quick = h("div", "quick-presets");
+  quick.appendChild(h("div", "section-title", "QUICK SETS"));
+  const quickButtons: HTMLButtonElement[] = [];
+  for (const preset of FACTORY_PRESETS.slice(0, 4)) {
+    const quickBtn = button(preset.name, () => deps.actions.loadPreset(preset.id), "quick-preset");
+    quickBtn.title = `Carregar ${preset.name} sem interromper o áudio`;
+    quick.appendChild(quickBtn);
+    quickButtons.push(quickBtn);
+  }
   const hint = h(
     "div",
     "hint",
@@ -256,6 +267,7 @@ export function buildPresetPanel(deps: LibPanelDeps): Panel {
 
   el.appendChild(hint);
   el.appendChild(actionsRow);
+  el.appendChild(quick);
   el.appendChild(search);
   el.appendChild(list);
 
@@ -290,6 +302,9 @@ export function buildPresetPanel(deps: LibPanelDeps): Panel {
     el,
     refresh: (state) => {
       currentId = state.preset.id;
+      quickButtons.forEach((btn, index) => {
+        btn.classList.toggle("on", FACTORY_PRESETS[index]?.id === state.preset.id);
+      });
       const all = allPresets();
       const q = searchQuery.trim().toLowerCase();
       const filtered = q ? all.filter((p) => p.name.toLowerCase().includes(q)) : all;

@@ -172,6 +172,42 @@ body {
   box-shadow: 0 0 14px rgba(124, 255, 155, 0.25);
 }
 
+/* quatro sets acessíveis com um toque para performance ao vivo */
+.quick-presets {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+  padding: 8px;
+  margin: 8px 0;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: linear-gradient(180deg, #121a15 0%, #0b100d 100%);
+}
+
+.quick-presets .section-title { grid-column: 1 / -1; }
+.quick-preset {
+  min-height: 38px;
+  padding: 6px 4px;
+  border: 1px solid #31573a;
+  border-radius: 7px;
+  background: #111a14;
+  color: var(--muted);
+  font-family: var(--mono);
+  font-size: 9px;
+  letter-spacing: .04em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.quick-preset.on,
+.quick-preset:active {
+  color: #06170d;
+  background: var(--accent);
+  border-color: var(--accent);
+  box-shadow: 0 0 14px rgba(124, 255, 155, .24);
+}
+.accent-outline { color: var(--accent); border-color: var(--accent-dim); }
+
 /* --------------------------------------------------------------- workspace */
 
 .workspace {
