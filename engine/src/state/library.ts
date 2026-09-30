@@ -1,0 +1,314 @@
+/**
+ * BIBLIOTECA DE SONS: Factory Sounds, My SF2, Imported e Favorites.
+ * Os timbres de fábrica são renderizados sob demanda (síntese própria);
+ * os bancos SF2 importados são analisados e guardados em IndexedDB.
+ */
+
+import {
+  FACTORY_SPECS,
+  renderFactoryInstrument,
+  type FactorySpec,
+} from "../factory/bank";
+import {
+  buildPresetInstrument,
+  parseSf2,
+  presetInfoList,
+  type Sf2Document,
+} from "../sf2/parser";
+import { idbDelete, idbGet, idbKeys, idbPut } from "./idb";
+import type {
+  InstrumentDef,
+  PcmBuffer,
+  Sf2BankInfo,
+  Sf2PresetInfo,
+  SoundCategory,
+} from "../types";
+
+const LIB_KEY = "martt.library.v1";
+
+export interface LibraryItem {
+  id: string;
+  name: string;
+  category: SoundCategory;
+  source: "factory" | "sf2";
+  sf2Id?: string;
+  presetIndex?: number;
+  bank?: number;
+  program?: number;
+  programChange?: number | null;
+  instruments?: string[];
+  favorite: boolean;
+  imported: boolean;
+  addedAt: number;
+}
+
+export interface LibraryPersist {
+  version: number;
+  items: LibraryItem[];
+  banks: Sf2BankInfo[];
+}
+
+export interface Sf2ImportResult {
+  bank: Sf2BankInfo;
+  items: LibraryItem[];
+  presets: Sf2PresetInfo[];
+}
+
+export type ProgressFn = (message: string) => void;
+
+export class Library {
+  items: LibraryItem[] = [];
+  banks: Sf2BankInfo[] = [];
+  private instruments = new Map<string, InstrumentDef>();
+  private docs = new Map<string, Sf2Document>();
+  private pcmCache = new Map<string, PcmBuffer>();
+  private loading = new Map<string, Promise<InstrumentDef | null>>();
+
+  constructor() {
+    this.items = FACTORY_SPECS.map((spec) => ({
+      id: spec.id,
+      name: spec.name,
+      category: spec.category,
+      source: "factory" as const,
+      favorite: false,
+      imported: false,
+      addedAt: 0,
+    }));
+  }
+
+  /** Carrega metadados persistidos (localStorage) e bancos SF2 (IndexedDB). */
+  async load(): Promise<void> {
+    try {
+      const raw = localStorage.getItem(LIB_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw) as LibraryPersist;
+        if (parsed && Array.isArray(parsed.items)) {
+          const factory = this.items;
+          const custom = parsed.items.filter((i) => i.source === "sf2");
+          this.items = [...factory, ...custom];
+        }
+        if (parsed && Array.isArray(parsed.banks)) this.banks = parsed.banks;
+      }
+    } catch {
+      /* mantém o padrão */
+    }
+    // remove bancos cujo binário não existe mais
+    const keys = new Set(await idbKeys());
+    const alive = this.banks.filter((b) => keys.has(`sf2:${b.id}`));
+    if (alive.length !== this.banks.length) {
+      const aliveIds = new Set(alive.map((b) => b.id));
+      this.banks = alive;
+      this.items = this.items.filter((i) => i.source === "factory" || (i.sf2Id && aliveIds.has(i.sf2Id)));
+      this.persist();
+    }
+  }
+
+  persist(): void {
+    try {
+      const data: LibraryPersist = {
+        version: 1,
+        items: this.items.filter((i) => i.source === "sf2" || i.favorite),
+        banks: this.banks,
+      };
+      localStorage.setItem(LIB_KEY, JSON.stringify(data));
+    } catch {
+      /* quota */
+    }
+  }
+
+  // ------------------------------------------------------------------ consulta
+
+  list(): LibraryItem[] {
+    return this.items;
+  }
+
+  get(id: string): LibraryItem | undefined {
+    return this.items.find((i) => i.id === id);
+  }
+
+  search(query: string, tab: "FACTORY" | "MYSF2" | "IMPORTED" | "FAVORITES"): LibraryItem[] {
+    const q = query.trim().toLowerCase();
+    return this.items.filter((i) => {
+      if (tab === "FACTORY" && i.source !== "factory") return false;
+      if (tab === "MYSF2" && !(i.source === "sf2" && !i.imported)) return false;
+      if (tab === "IMPORTED" && !(i.source === "sf2" && i.imported)) return false;
+      if (tab === "FAVORITES" && !i.favorite) return false;
+      if (!q) return true;
+      return (
+        i.name.toLowerCase().includes(q) ||
+        i.category.toLowerCase().includes(q) ||
+        (i.instruments ?? []).some((n) => n.toLowerCase().includes(q))
+      );
+    });
+  }
+
+  categories(tab: "FACTORY" | "MYSF2" | "IMPORTED" | "FAVORITES"): SoundCategory[] {
+    const set = new Set<SoundCategory>();
+    for (const i of this.search("", tab)) set.add(i.category);
+    return [...set];
+  }
+
+  // --------------------------------------------------------------- instrumento
+
+  getSync(id: string): InstrumentDef | null {
+    return this.instruments.get(id) ?? null;
+  }
+
+  /** Obtém (renderizando/analisando se necessário) o instrumento executável. */
+  async ensure(id: string, onProgress?: ProgressFn): Promise<InstrumentDef | null> {
+    const cached = this.instruments.get(id);
+    if (cached) return cached;
+    const pending = this.loading.get(id);
+    if (pending) return pending;
+
+    const item = this.get(id);
+    if (!item) return null;
+
+    const job = (async (): Promise<InstrumentDef | null> => {
+      if (item.source === "factory") {
+        const spec = FACTORY_SPECS.find((s) => s.id === id) as FactorySpec | undefined;
+        if (!spec) return null;
+        onProgress?.(`RENDERIZANDO ${spec.name}…`);
+        await new Promise((r) => setTimeout(r, 0));
+        const inst = renderFactoryInstrument(spec);
+        this.instruments.set(id, inst);
+        return inst;
+      }
+      const doc = await this.getDoc(item.sf2Id!);
+      if (!doc) return null;
+      onProgress?.(`CARREGANDO ${item.name}…`);
+      const inst = buildPresetInstrument(doc, item.presetIndex ?? 0, {
+        sf2Id: item.sf2Id!,
+        cache: this.pcmCache,
+      });
+      this.instruments.set(id, inst);
+      return inst;
+    })();
+
+    this.loading.set(id, job);
+    try {
+      return await job;
+    } finally {
+      this.loading.delete(id);
+    }
+  }
+
+  private async getDoc(sf2Id: string): Promise<Sf2Document | null> {
+    const cached = this.docs.get(sf2Id);
+    if (cached) return cached;
+    const buf = await idbGet(`sf2:${sf2Id}`);
+    if (!buf) return null;
+    const doc = parseSf2(buf);
+    this.docs.set(sf2Id, doc);
+    return doc;
+  }
+
+  // -------------------------------------------------------------------- import
+
+  /** Importa um .sf2 real: analisa bancos, presets, instrumentos e Program Change. */
+  async importSf2(
+    bytes: ArrayBuffer,
+    fileName: string,
+    source: "file" | "demo" = "file",
+  ): Promise<Sf2ImportResult> {
+    const doc = parseSf2(bytes);
+    const id = `sf2-${Date.now().toString(36)}-${Math.floor(Math.random() * 1e4).toString(36)}`;
+    await idbPut(`sf2:${id}`, bytes);
+    this.docs.set(id, doc);
+
+    const infos = presetInfoList(doc);
+    const bank: Sf2BankInfo = {
+      id,
+      name: doc.name || fileName.replace(/\.sf2$/i, ""),
+      fileName,
+      byteLength: bytes.byteLength,
+      sampleRate: doc.sampleRate,
+      presets: infos,
+      instruments: [...new Set(doc.instruments.map((i) => i.name))],
+      importedAt: Date.now(),
+      demo: source === "demo",
+    };
+
+    const items: LibraryItem[] = infos.map((p, index) => ({
+      id: `${id}#${index}`,
+      name: p.name || `Preset ${index + 1}`,
+      category: guessFromName(p.name),
+      source: "sf2" as const,
+      sf2Id: id,
+      presetIndex: index,
+      bank: p.bank,
+      program: p.program,
+      programChange: p.programChange,
+      instruments: p.instruments,
+      favorite: false,
+      imported: source === "file",
+      addedAt: Date.now(),
+    }));
+
+    this.banks = [bank, ...this.banks.filter((b) => b.id !== id)];
+    this.items = [...this.items, ...items];
+    this.persist();
+    return { bank, items, presets: infos };
+  }
+
+  // ------------------------------------------------------------------ exclusão
+
+  async deleteItem(id: string): Promise<void> {
+    const item = this.get(id);
+    this.items = this.items.filter((i) => i.id !== id);
+    this.instruments.delete(id);
+    if (item?.sf2Id && !this.items.some((i) => i.sf2Id === item.sf2Id)) {
+      await idbDelete(`sf2:${item.sf2Id}`);
+      this.banks = this.banks.filter((b) => b.id !== item.sf2Id);
+      this.docs.delete(item.sf2Id);
+      for (const key of [...this.pcmCache.keys()]) {
+        if (key.startsWith(`${item.sf2Id}`)) this.pcmCache.delete(key);
+      }
+    }
+    this.persist();
+  }
+
+  async deleteBank(sf2Id: string): Promise<void> {
+    const ids = this.items.filter((i) => i.sf2Id === sf2Id).map((i) => i.id);
+    for (const id of ids) await this.deleteItem(id);
+    await idbDelete(`sf2:${sf2Id}`);
+    this.banks = this.banks.filter((b) => b.id !== sf2Id);
+    this.docs.delete(sf2Id);
+    this.persist();
+  }
+
+  toggleFavorite(id: string): boolean {
+    const item = this.get(id);
+    if (!item) return false;
+    item.favorite = !item.favorite;
+    this.persist();
+    return item.favorite;
+  }
+
+  bank(sf2Id: string): Sf2BankInfo | undefined {
+    return this.banks.find((b) => b.id === sf2Id);
+  }
+
+  /** Instrumento correspondente a um Program Change (quando o banco tem). */
+  findByProgram(sf2Id: string, program: number, bank = 0): LibraryItem | undefined {
+    return this.items.find(
+      (i) => i.sf2Id === sf2Id && i.program === program && (i.bank ?? 0) === bank,
+    );
+  }
+}
+
+const CATEGORY_HINTS: [RegExp, SoundCategory][] = [
+  [/piano|grand|steinway/i, "PIANO"],
+  [/rhodes|electric piano|tine|wurli|e\.?p\b/i, "RHODES"],
+  [/string|violin|viola|cello|ensemble|orchestr/i, "STRINGS"],
+  [/pad|choir|warm|atmos/i, "PAD"],
+  [/synth|analog|saw|poly/i, "SYNTH"],
+  [/lead|solo|glide|mono/i, "LEAD"],
+  [/bell|chime|glocken|celesta/i, "BELL"],
+  [/bass|sub/i, "BASS"],
+];
+
+function guessFromName(name: string): SoundCategory {
+  for (const [re, cat] of CATEGORY_HINTS) if (re.test(name)) return cat;
+  return "OTHER";
+}

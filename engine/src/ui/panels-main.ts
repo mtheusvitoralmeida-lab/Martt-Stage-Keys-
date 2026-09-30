@@ -1,0 +1,731 @@
+/**
+ * Painéis KEYS, MIXER e FX da workstation.
+ * Todo controle está ligado ao motor de áudio — não há botão decorativo.
+ */
+
+import {
+  FADER_IDS,
+  FADER_LABEL,
+  PART_IDS,
+  dbToGain,
+  formatDb,
+  midiToName,
+  type FaderId,
+  type PartId,
+} from "../types";
+import { createInitialState, type AppState, type TabId } from "../state/store";
+import { clamp, h } from "./dom";
+import { createFader, type FaderHandle } from "./fader";
+import { createGainReductionMeter, createMeter, type MeterHandle } from "./meters";
+import { createKnob, unitKnob, type KnobHandle } from "./knob";
+
+export interface PanelActions {
+  setFader(id: FaderId, db: number): void;
+  setPartPan(part: PartId, pan: number): void;
+  toggleMute(part: PartId): void;
+  toggleSolo(part: PartId): void;
+  setActivePart(part: PartId): void;
+  shiftKeyboardOctave(delta: number): void;
+  shiftPartOctave(delta: number): void;
+  shiftPartTranspose(delta: number): void;
+  toggleSustain(): void;
+  panic(): void;
+  setGlide(patch: { on?: boolean; time?: number }): void;
+  setEq(patch: Record<string, number | boolean>): void;
+  setComp(patch: Record<string, number | boolean>): void;
+  setReverb(patch: Record<string, number | boolean>): void;
+  setDelay(patch: Record<string, number | boolean>): void;
+  setChorus(patch: Record<string, number | boolean>): void;
+  beginLearn(target: string): void;
+  startNoteDetection(): void;
+  stopNoteDetection(): void;
+  setTab(tab: TabId): void;
+  sustainOn(): boolean;
+  haptic(kind: "light" | "medium" | "heavy"): void;
+}
+
+export interface Panel {
+  el: HTMLElement;
+  refresh(state: AppState): void;
+  tick?(): void;
+}
+
+export interface PanelDeps {
+  actions: PanelActions;
+  getPartPeak(part: PartId): number;
+  getMasterPeak(): [number, number];
+  getGainReduction(): number;
+  getInstrumentName(part: PartId): string;
+}
+
+function section(title: string, extra?: HTMLElement): HTMLElement {
+  const el = h("div", "section");
+  const head = h("div", "section-head");
+  head.appendChild(h("span", "section-title", title));
+  if (extra) head.appendChild(extra);
+  el.appendChild(head);
+  return el;
+}
+
+function toggleButton(
+  label: string,
+  onClick: () => void,
+  cls = "",
+): HTMLButtonElement {
+  const btn = h("button", `btn ${cls}`.trim(), label);
+  btn.type = "button";
+  btn.addEventListener("click", onClick);
+  return btn;
+}
+
+function stepper(
+  label: string,
+  value: () => string,
+  onDown: () => void,
+  onUp: () => void,
+): { el: HTMLElement; refresh: () => void } {
+  const el = h("div", "stepper");
+  el.appendChild(h("div", "stepper-label", label));
+  const controls = h("div", "stepper-controls");
+  const down = toggleButton("−", onDown, "step");
+  const readout = h("div", "stepper-value", "0");
+  const up = toggleButton("+", onUp, "step");
+  controls.appendChild(down);
+  controls.appendChild(readout);
+  controls.appendChild(up);
+  el.appendChild(controls);
+  return {
+    el,
+    refresh: () => {
+      readout.textContent = value();
+    },
+  };
+}
+
+/** ---------------------------------------------------------------- KEYS */
+
+export function buildKeysPanel(deps: PanelDeps): Panel {
+  const el = h("div", "panel panel-keys");
+
+  const display = h("div", "digital-display");
+  const displayTop = h("div", "display-row");
+  const presetName = h("span", "display-preset", "STAGE PIANO");
+  const noteName = h("span", "display-note", "--");
+  displayTop.appendChild(presetName);
+  displayTop.appendChild(noteName);
+  const displayBottom = h("div", "display-row small");
+  const partInfo = h("span", "display-part", "PIANO");
+  const statusText = h("span", "display-status", "PRONTO");
+  displayBottom.appendChild(partInfo);
+  displayBottom.appendChild(statusText);
+  display.appendChild(displayTop);
+  display.appendChild(displayBottom);
+
+  const meterRow = h("div", "keys-meters");
+  const masterMeter = createMeter(() => deps.getMasterPeak(), {
+    stereo: true,
+    segments: 16,
+    orientation: "horizontal",
+  });
+  meterRow.appendChild(masterMeter.el);
+
+  // seleção da parte ativa
+  const partSection = section("PARTE ATIVA");
+  const partGrid = h("div", "part-grid");
+  const partButtons = new Map<PartId, HTMLButtonElement>();
+  for (const id of PART_IDS) {
+    const btn = h("button", "part-chip");
+    btn.type = "button";
+    btn.dataset.part = id;
+    const name = h("span", "chip-name", FADER_LABEL[id]);
+    const inst = h("span", "chip-inst", "—");
+    btn.appendChild(name);
+    btn.appendChild(inst);
+    btn.addEventListener("click", () => deps.actions.setActivePart(id));
+    partGrid.appendChild(btn);
+    partButtons.set(id, btn);
+  }
+  partSection.appendChild(partGrid);
+
+  // performance
+  const perf = section("PERFORMANCE");
+  const perfGrid = h("div", "control-grid");
+  const kbOct = stepper(
+    "TECLADO",
+    () => midiToName(0),
+    () => deps.actions.shiftKeyboardOctave(-1),
+    () => deps.actions.shiftKeyboardOctave(1),
+  );
+  const partOct = stepper(
+    "OITAVA PARTE",
+    () => "0",
+    () => deps.actions.shiftPartOctave(-1),
+    () => deps.actions.shiftPartOctave(1),
+  );
+  const partTrans = stepper(
+    "TRANSP",
+    () => "0",
+    () => deps.actions.shiftPartTranspose(-1),
+    () => deps.actions.shiftPartTranspose(1),
+  );
+  perfGrid.appendChild(kbOct.el);
+  perfGrid.appendChild(partOct.el);
+  perfGrid.appendChild(partTrans.el);
+
+  const sustainBtn = toggleButton("SUSTAIN", () => deps.actions.toggleSustain(), "wide");
+  const panicBtn = toggleButton("PANIC", () => deps.actions.panic(), "wide danger");
+  const glideToggle = toggleButton("GLIDE", () => deps.actions.setGlide({ on: !glideOn }), "wide");
+  const glideKnob = createKnob({
+    id: "fx.glide.time",
+    label: "GLIDE TIME",
+    value: 0.12,
+    min: 0.01,
+    max: 1.2,
+    curve: "log",
+    resetValue: 0.12,
+    format: unitKnob("s"),
+    onInput: (v) => deps.actions.setGlide({ time: v }),
+    onLearn: (id) => deps.actions.beginLearn(id),
+  });
+  perfGrid.appendChild(sustainBtn);
+  perfGrid.appendChild(panicBtn);
+  perfGrid.appendChild(glideToggle);
+  perfGrid.appendChild(glideKnob.el);
+  perf.appendChild(perfGrid);
+
+  let glideOn = false;
+
+  // detecção de nota por áudio
+  const detect = section("AUDIO NOTE DETECTION (ÁUDIO — NÃO É MIDI)");
+  const detectRow = h("div", "detect-row");
+  const detectDisplay = h("div", "detect-display");
+  const detectNote = h("div", "detect-note", "--");
+  const detectInfo = h("div", "detect-info", "aguardando");
+  detectDisplay.appendChild(detectNote);
+  detectDisplay.appendChild(detectInfo);
+  const detectBtn = toggleButton("ATIVAR MICROFONE", () => {
+    const running = detectBtn.classList.contains("on");
+    if (running) deps.actions.stopNoteDetection();
+    else deps.actions.startNoteDetection();
+  });
+  const levelBar = h("div", "detect-level");
+  const levelFill = h("div", "detect-level-fill");
+  levelBar.appendChild(levelFill);
+  detectRow.appendChild(detectDisplay);
+  detectRow.appendChild(detectBtn);
+  detectRow.appendChild(levelBar);
+  detect.appendChild(detectRow);
+  detect.appendChild(
+    h(
+      "div",
+      "hint",
+      "A nota é estimada pelo som captado no microfone/entrada de áudio. Não há mensagens MIDI nesta entrada.",
+    ),
+  );
+
+  el.appendChild(display);
+  el.appendChild(meterRow);
+  el.appendChild(partSection);
+  el.appendChild(perf);
+  el.appendChild(detect);
+
+  return {
+    el,
+    tick: () => {
+      masterMeter.tick();
+      const state = lastState;
+      const level = state?.ui.noteDetect.level ?? 0;
+      levelFill.style.width = `${clamp(level * 400, 0, 100)}%`;
+    },
+    refresh: (state) => {
+      lastState = state;
+      const active = state.preset.parts.find((p) => p.id === state.ui.activePart);
+      presetName.textContent = state.preset.name.toUpperCase();
+      noteName.textContent = state.ui.lastNote;
+      partInfo.textContent = `${state.ui.activePart} · ${deps.getInstrumentName(state.ui.activePart)}`;
+      statusText.textContent = state.ui.busy ?? state.ui.status;
+      kbOct.refresh();
+      partOct.refresh();
+      partTrans.refresh();
+      for (const [id, btn] of partButtons) {
+        const p = state.preset.parts.find((x) => x.id === id);
+        btn.classList.toggle("active", id === state.ui.activePart);
+        btn.classList.toggle("on", Boolean(p && !p.mute && (p?.zone !== "FULL" || p?.instrumentId)));
+        const inst = btn.querySelector(".chip-inst") as HTMLElement;
+        inst.textContent = deps.getInstrumentName(id);
+      }
+      sustainBtn.classList.toggle("on", deps.actions.sustainOn());
+      glideOn = state.preset.glide.on;
+      glideToggle.classList.toggle("on", glideOn);
+      glideKnob.setValue(state.preset.glide.time);
+      const nd = state.ui.noteDetect;
+      detectBtn.classList.toggle("on", nd.running);
+      detectBtn.textContent = nd.running ? "DESATIVAR" : "ATIVAR MICROFONE";
+      detectNote.textContent = nd.noteName ? `${nd.noteName}${nd.octave ?? ""}` : "--";
+      detectInfo.textContent = nd.error
+        ? nd.error
+        : nd.noteName
+          ? `${nd.cents >= 0 ? "+" : ""}${nd.cents} cents · ${nd.running ? "detectando" : ""}`
+          : nd.running
+            ? "ouvindo…"
+            : "microfone desligado";
+    },
+  };
+}
+
+let lastState: AppState = createInitialState();
+
+/** ---------------------------------------------------------------- MIXER */
+
+export function buildMixerPanel(deps: PanelDeps): Panel {
+  const el = h("div", "panel panel-mixer");
+  const hint = h(
+    "div",
+    "hint",
+    "Arraste o cursor para cima/baixo. Toque duplo = 0 dB. Toque longo = MIDI LEARN.",
+  );
+  const strip = h("div", "fader-strip");
+  const faders = new Map<FaderId, FaderHandle>();
+  const panControls = new Map<PartId, HTMLInputElement>();
+  const muteButtons = new Map<PartId, HTMLButtonElement>();
+  const soloButtons = new Map<PartId, HTMLButtonElement>();
+
+  for (const id of FADER_IDS) {
+    const isPart = (PART_IDS as readonly string[]).includes(id);
+    const footer = h("div", "fader-footer");
+    if (isPart) {
+      const part = id as PartId;
+      const pan = h("input", "pan-slider") as HTMLInputElement;
+      pan.type = "range";
+      pan.min = "-100";
+      pan.max = "100";
+      pan.value = "0";
+      pan.addEventListener("input", () => {
+        deps.actions.setPartPan(part, Number(pan.value) / 100);
+      });
+      panControls.set(part, pan);
+      const mute = toggleButton("M", () => deps.actions.toggleMute(part), "mini");
+      const solo = toggleButton("S", () => deps.actions.toggleSolo(part), "mini solo");
+      muteButtons.set(part, mute);
+      soloButtons.set(part, solo);
+      const row = h("div", "mini-row");
+      row.appendChild(mute);
+      row.appendChild(solo);
+      footer.appendChild(pan);
+      footer.appendChild(row);
+    } else {
+      footer.appendChild(h("div", "mini-note", id === "MASTER" ? "SAÍDA" : "RETORNO FX"));
+    }
+
+    const target = id === "MASTER" ? "master.volume" : id === "FX" ? "fx.return" : `part.${id}.volume`;
+    const fader = createFader({
+      id,
+      label: FADER_LABEL[id],
+      db: id === "MASTER" ? 0 : -6,
+      footer,
+      getMeter: isPart ? () => deps.getPartPeak(id as PartId) : undefined,
+      onInput: (db) => deps.actions.setFader(id, db),
+      onLearn: () => deps.actions.beginLearn(target),
+      onHaptic: (kind) => deps.actions.haptic(kind),
+    });
+    faders.set(id, fader);
+    strip.appendChild(fader.el);
+  }
+
+  el.appendChild(hint);
+  el.appendChild(strip);
+
+  return {
+    el,
+    tick: () => {
+      for (const f of faders.values()) f.tick();
+    },
+    refresh: (state) => {
+      for (const [id, fader] of faders) {
+        const db =
+          id === "MASTER"
+            ? state.master.volumeDb
+            : id === "FX"
+              ? state.master.fxDb
+              : (state.preset.parts.find((p) => p.id === id)?.volumeDb ?? -6);
+        fader.setDb(db);
+      }
+      for (const part of PART_IDS) {
+        const p = state.preset.parts.find((x) => x.id === part);
+        if (!p) continue;
+        panControls.get(part)!.value = String(Math.round(p.pan * 100));
+        muteButtons.get(part)!.classList.toggle("on", p.mute);
+        soloButtons.get(part)!.classList.toggle("on", p.solo);
+      }
+    },
+  };
+}
+
+/** ------------------------------------------------------------------- FX */
+
+export function buildFxPanel(deps: PanelDeps): Panel {
+  const el = h("div", "panel panel-fx");
+  const knobs: { knob: KnobHandle; get: (s: AppState) => number }[] = [];
+  const toggles: { btn: HTMLButtonElement; get: (s: AppState) => boolean }[] = [];
+
+  function addKnob(
+    container: HTMLElement,
+    opts: Parameters<typeof createKnob>[0],
+    get: (s: AppState) => number,
+  ): void {
+    const knob = createKnob(opts);
+    knobs.push({ knob, get });
+    container.appendChild(knob.el);
+  }
+
+  // BAND EQ
+  const eqSec = section("BAND EQ");
+  const eqOn = toggleButton("ON", () => deps.actions.setEq({ on: !eqGet(lastState!) }), "mini");
+  eqSec.querySelector(".section-head")!.appendChild(eqOn);
+  toggles.push({ btn: eqOn, get: (s) => s.preset.eq.on });
+  const eqGrid = h("div", "knob-grid");
+  addKnob(eqGrid, {
+    id: "fx.eq.low",
+    label: "LOW",
+    value: 0,
+    min: -15,
+    max: 15,
+    bipolar: true,
+    resetValue: 0,
+    format: unitKnob("dB"),
+    onInput: (v) => deps.actions.setEq({ low: v }),
+    onLearn: (id) => deps.actions.beginLearn(id),
+  }, (s) => s.preset.eq.low);
+  addKnob(eqGrid, {
+    id: "fx.eq.mid",
+    label: "MID",
+    value: 0,
+    min: -15,
+    max: 15,
+    bipolar: true,
+    resetValue: 0,
+    format: unitKnob("dB"),
+    onInput: (v) => deps.actions.setEq({ mid: v }),
+    onLearn: (id) => deps.actions.beginLearn(id),
+  }, (s) => s.preset.eq.mid);
+  addKnob(eqGrid, {
+    id: "fx.eq.high",
+    label: "HIGH",
+    value: 0,
+    min: -15,
+    max: 15,
+    bipolar: true,
+    resetValue: 0,
+    format: unitKnob("dB"),
+    onInput: (v) => deps.actions.setEq({ high: v }),
+    onLearn: (id) => deps.actions.beginLearn(id),
+  }, (s) => s.preset.eq.high);
+  addKnob(eqGrid, {
+    id: "fx.eq.midfc",
+    label: "MID FREQ",
+    value: 1000,
+    min: 200,
+    max: 6000,
+    curve: "log",
+    resetValue: 1000,
+    format: unitKnob("Hz"),
+    onInput: (v) => deps.actions.setEq({ midFc: v }),
+  }, (s) => s.preset.eq.midFc);
+  addKnob(eqGrid, {
+    id: "fx.eq.lowfc",
+    label: "LOW FREQ",
+    value: 160,
+    min: 60,
+    max: 400,
+    curve: "log",
+    resetValue: 160,
+    format: unitKnob("Hz"),
+    onInput: (v) => deps.actions.setEq({ lowFc: v }),
+  }, (s) => s.preset.eq.lowFc);
+  addKnob(eqGrid, {
+    id: "fx.eq.highfc",
+    label: "HIGH FREQ",
+    value: 4200,
+    min: 1500,
+    max: 12000,
+    curve: "log",
+    resetValue: 4200,
+    format: unitKnob("Hz"),
+    onInput: (v) => deps.actions.setEq({ highFc: v }),
+  }, (s) => s.preset.eq.highFc);
+  eqSec.appendChild(eqGrid);
+
+  // COMPRESSOR
+  const compSec = section("COMPRESSOR");
+  const compOn = toggleButton("ON", () => deps.actions.setComp({ on: !compGet(lastState!) }), "mini");
+  compSec.querySelector(".section-head")!.appendChild(compOn);
+  toggles.push({ btn: compOn, get: (s) => s.preset.comp.on });
+  const compGrid = h("div", "knob-grid");
+  addKnob(compGrid, {
+    id: "fx.comp.threshold",
+    label: "THRESH",
+    value: -16,
+    min: -48,
+    max: 0,
+    resetValue: -16,
+    format: unitKnob("dB"),
+    onInput: (v) => deps.actions.setComp({ threshold: v }),
+    onLearn: (id) => deps.actions.beginLearn(id),
+  }, (s) => s.preset.comp.threshold);
+  addKnob(compGrid, {
+    id: "fx.comp.ratio",
+    label: "RATIO",
+    value: 3.5,
+    min: 1,
+    max: 20,
+    resetValue: 3.5,
+    format: (v) => `${v.toFixed(1)}:1`,
+    onInput: (v) => deps.actions.setComp({ ratio: v }),
+  }, (s) => s.preset.comp.ratio);
+  addKnob(compGrid, {
+    id: "fx.comp.attack",
+    label: "ATTACK",
+    value: 0.008,
+    min: 0.001,
+    max: 0.2,
+    curve: "log",
+    resetValue: 0.008,
+    format: unitKnob("ms"),
+    onInput: (v) => deps.actions.setComp({ attack: v }),
+  }, (s) => s.preset.comp.attack);
+  addKnob(compGrid, {
+    id: "fx.comp.release",
+    label: "RELEASE",
+    value: 0.22,
+    min: 0.03,
+    max: 1.2,
+    curve: "log",
+    resetValue: 0.22,
+    format: unitKnob("ms"),
+    onInput: (v) => deps.actions.setComp({ release: v }),
+  }, (s) => s.preset.comp.release);
+  addKnob(compGrid, {
+    id: "fx.comp.makeup",
+    label: "MAKEUP",
+    value: 0,
+    min: 0,
+    max: 18,
+    resetValue: 0,
+    format: unitKnob("dB"),
+    onInput: (v) => deps.actions.setComp({ makeup: v }),
+  }, (s) => s.preset.comp.makeup);
+  const grMeter = createGainReductionMeter(() => deps.getGainReduction());
+  compGrid.appendChild(grMeter.el);
+  compSec.appendChild(compGrid);
+
+  // REVERB
+  const revSec = section("REVERB");
+  const revOn = toggleButton("ON", () => deps.actions.setReverb({ on: !revGet(lastState!) }), "mini");
+  revSec.querySelector(".section-head")!.appendChild(revOn);
+  toggles.push({ btn: revOn, get: (s) => s.preset.reverb.on });
+  const revGrid = h("div", "knob-grid");
+  addKnob(revGrid, {
+    id: "fx.reverb.size",
+    label: "SIZE",
+    value: 0.42,
+    min: 0.05,
+    max: 1,
+    resetValue: 0.42,
+    format: unitKnob("%"),
+    onInput: (v) => deps.actions.setReverb({ size: v }),
+  }, (s) => s.preset.reverb.size);
+  addKnob(revGrid, {
+    id: "fx.reverb.decay",
+    label: "DECAY",
+    value: 0.5,
+    min: 0.05,
+    max: 1,
+    resetValue: 0.5,
+    format: unitKnob("%"),
+    onInput: (v) => deps.actions.setReverb({ decay: v }),
+  }, (s) => s.preset.reverb.decay);
+  addKnob(revGrid, {
+    id: "fx.reverb.damp",
+    label: "DAMP",
+    value: 0.35,
+    min: 0,
+    max: 1,
+    resetValue: 0.35,
+    format: unitKnob("%"),
+    onInput: (v) => deps.actions.setReverb({ damp: v }),
+  }, (s) => s.preset.reverb.damp);
+  addKnob(revGrid, {
+    id: "fx.reverb.mix",
+    label: "MIX",
+    value: 0.22,
+    min: 0,
+    max: 1,
+    resetValue: 0.22,
+    format: unitKnob("%"),
+    onInput: (v) => deps.actions.setReverb({ mix: v }),
+    onLearn: (id) => deps.actions.beginLearn(id),
+  }, (s) => s.preset.reverb.mix);
+  revSec.appendChild(revGrid);
+
+  // DELAY
+  const delaySec = section("DELAY");
+  const delayOn = toggleButton("ON", () => deps.actions.setDelay({ on: !delayGet(lastState!) }), "mini");
+  delaySec.querySelector(".section-head")!.appendChild(delayOn);
+  toggles.push({ btn: delayOn, get: (s) => s.preset.delay.on });
+  const ping = toggleButton("PING-PONG", () => deps.actions.setDelay({ pingpong: !pingGet(lastState!) }), "mini");
+  delaySec.querySelector(".section-head")!.appendChild(ping);
+  toggles.push({ btn: ping, get: (s) => s.preset.delay.pingpong });
+  const delayGrid = h("div", "knob-grid");
+  addKnob(delayGrid, {
+    id: "fx.delay.time",
+    label: "TIME",
+    value: 0.34,
+    min: 0.02,
+    max: 1.2,
+    curve: "log",
+    resetValue: 0.34,
+    format: unitKnob("ms"),
+    onInput: (v) => deps.actions.setDelay({ time: v }),
+  }, (s) => s.preset.delay.time);
+  addKnob(delayGrid, {
+    id: "fx.delay.feedback",
+    label: "FEEDBACK",
+    value: 0.28,
+    min: 0,
+    max: 0.92,
+    resetValue: 0.28,
+    format: unitKnob("%"),
+    onInput: (v) => deps.actions.setDelay({ feedback: v }),
+  }, (s) => s.preset.delay.feedback);
+  addKnob(delayGrid, {
+    id: "fx.delay.mix",
+    label: "MIX",
+    value: 0.16,
+    min: 0,
+    max: 1,
+    resetValue: 0.16,
+    format: unitKnob("%"),
+    onInput: (v) => deps.actions.setDelay({ mix: v }),
+    onLearn: (id) => deps.actions.beginLearn(id),
+  }, (s) => s.preset.delay.mix);
+  delaySec.appendChild(delayGrid);
+
+  // CHORUS
+  const chorusSec = section("CHORUS");
+  const chorusOn = toggleButton("ON", () => deps.actions.setChorus({ on: !chorusGet(lastState!) }), "mini");
+  chorusSec.querySelector(".section-head")!.appendChild(chorusOn);
+  toggles.push({ btn: chorusOn, get: (s) => s.preset.chorus.on });
+  const chorusGrid = h("div", "knob-grid");
+  addKnob(chorusGrid, {
+    id: "fx.chorus.rate",
+    label: "RATE",
+    value: 0.55,
+    min: 0.05,
+    max: 6,
+    curve: "log",
+    resetValue: 0.55,
+    format: (v) => `${v.toFixed(2)} Hz`,
+    onInput: (v) => deps.actions.setChorus({ rate: v }),
+  }, (s) => s.preset.chorus.rate);
+  addKnob(chorusGrid, {
+    id: "fx.chorus.depth",
+    label: "DEPTH",
+    value: 0.4,
+    min: 0,
+    max: 1,
+    resetValue: 0.4,
+    format: unitKnob("%"),
+    onInput: (v) => deps.actions.setChorus({ depth: v }),
+  }, (s) => s.preset.chorus.depth);
+  addKnob(chorusGrid, {
+    id: "fx.chorus.mix",
+    label: "MIX",
+    value: 0.18,
+    min: 0,
+    max: 1,
+    resetValue: 0.18,
+    format: unitKnob("%"),
+    onInput: (v) => deps.actions.setChorus({ mix: v }),
+    onLearn: (id) => deps.actions.beginLearn(id),
+  }, (s) => s.preset.chorus.mix);
+  addKnob(chorusGrid, {
+    id: "fx.chorus.spread",
+    label: "SPREAD",
+    value: 0.7,
+    min: 0,
+    max: 1,
+    resetValue: 0.7,
+    format: unitKnob("%"),
+    onInput: (v) => deps.actions.setChorus({ spread: v }),
+  }, (s) => s.preset.chorus.spread);
+  chorusSec.appendChild(chorusGrid);
+
+  // GLIDE
+  const glideSec = section("GLIDE (PORTAMENTO)");
+  const glideOn = toggleButton("ON", () => deps.actions.setGlide({ on: !glideGet(lastState!) }), "mini");
+  glideSec.querySelector(".section-head")!.appendChild(glideOn);
+  toggles.push({ btn: glideOn, get: (s) => s.preset.glide.on });
+  const glideGrid = h("div", "knob-grid");
+  addKnob(glideGrid, {
+    id: "fx.glide.time",
+    label: "TIME",
+    value: 0.12,
+    min: 0.01,
+    max: 1.2,
+    curve: "log",
+    resetValue: 0.12,
+    format: unitKnob("s"),
+    onInput: (v) => deps.actions.setGlide({ time: v }),
+    onLearn: (id) => deps.actions.beginLearn(id),
+  }, (s) => s.preset.glide.time);
+  glideSec.appendChild(glideGrid);
+  glideSec.appendChild(
+    h("div", "hint", "Glide afeta as partes com legato: ao tocar uma nova nota, a afinação desliza no tempo ajustado."),
+  );
+
+  el.appendChild(eqSec);
+  el.appendChild(compSec);
+  el.appendChild(revSec);
+  el.appendChild(delaySec);
+  el.appendChild(chorusSec);
+  el.appendChild(glideSec);
+
+  return {
+    el,
+    tick: () => grMeter.tick(),
+    refresh: (state) => {
+      lastState = state;
+      for (const k of knobs) k.knob.setValue(k.get(state));
+      for (const t of toggles) t.btn.classList.toggle("on", t.get(state));
+      const learn = state.ui.learnTarget;
+      for (const k of knobs) {
+        const id = (k.knob.el.dataset.id ?? "") as string;
+        k.knob.setLearn(Boolean(learn) && (learn === id || learn === `part.${id}.volume`));
+      }
+    },
+  };
+}
+
+function eqGet(s: AppState): boolean {
+  return s.preset.eq.on;
+}
+function compGet(s: AppState): boolean {
+  return s.preset.comp.on;
+}
+function revGet(s: AppState): boolean {
+  return s.preset.reverb.on;
+}
+function delayGet(s: AppState): boolean {
+  return s.preset.delay.on;
+}
+function chorusGet(s: AppState): boolean {
+  return s.preset.chorus.on;
+}
+function pingGet(s: AppState): boolean {
+  return s.preset.delay.pingpong;
+}
+function glideGet(s: AppState): boolean {
+  return s.preset.glide.on;
+}
+
+export { dbToGain, formatDb };

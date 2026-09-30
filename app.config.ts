@@ -67,13 +67,17 @@ const config: ExpoConfig = {
   orientation: "portrait",
   icon: "./assets/images/icon.png",
   scheme: env.scheme,
-  userInterfaceStyle: "automatic",
+  userInterfaceStyle: "dark",
+  backgroundColor: "#07090A",
   ios: {
     supportsTablet: true,
     bundleIdentifier: env.iosBundleId,
     "infoPlist": {
-        "ITSAppUsesNonExemptEncryption": false
-      }
+      "ITSAppUsesNonExemptEncryption": false,
+      "NSMicrophoneUsageDescription":
+        "O MARTT STAGE KEYS usa o microfone apenas para a detecção de nota por áudio (AUDIO NOTE DETECTION). Nenhum áudio é gravado ou enviado.",
+      "UIRequiresFullScreen": false
+    }
   },
   android: {
     adaptiveIcon: {
@@ -84,7 +88,7 @@ const config: ExpoConfig = {
     },
     predictiveBackGestureEnabled: false,
     package: env.androidPackage,
-    permissions: ["POST_NOTIFICATIONS"],
+    permissions: ["POST_NOTIFICATIONS", "RECORD_AUDIO", "MODIFY_AUDIO_SETTINGS", "WAKE_LOCK"],
     intentFilters: [
       {
         action: "VIEW",

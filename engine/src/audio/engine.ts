@@ -1,0 +1,602 @@
+/**
+ * Motor de áudio do MARTT STAGE KEYS.
+ *
+ * Barramento: 8 partes multitimbral (PIANO..BASS) -> mix -> EQ -> compressor
+ * -> (dry + send para FX: chorus -> delay -> reverb) -> FX RETURN -> limiter
+ * (AudioWorklet) -> MASTER -> saída.
+ *
+ * Cada voz é uma amostra reproduzida com playbackRate (pitch real), envelope
+ * por zona, filtro por zona, pan por zona e loop com pontos vindos do SF2 ou
+ * dos timbres de fábrica.
+ */
+
+import {
+  PART_IDS,
+  dbToGain,
+  type InstrumentDef,
+  type PcmBuffer,
+  type PartId,
+  type SampleZone,
+} from "../types";
+import { EffectsChain } from "./effects";
+import { loadMeterWorklet, METER_PROCESSOR_NAME, type MeterFrame } from "./worklet";
+
+const MAX_VOICES_PER_PART = 16;
+
+interface VoiceHandle {
+  midi: number;
+  source: AudioBufferSourceNode;
+  env: GainNode;
+  filter: BiquadFilterNode;
+  zone: SampleZone;
+  startedAt: number;
+  releaseAt: number | null;
+  sustained: boolean;
+}
+
+export interface PartRuntime {
+  id: PartId;
+  input: GainNode;
+  pan: StereoPannerNode;
+  analyser: AnalyserNode;
+  volumeDb: number;
+  panValue: number;
+  mute: boolean;
+  solo: boolean;
+  octave: number;
+  transpose: number;
+  sustain: boolean;
+  instrument: InstrumentDef | null;
+  voices: VoiceHandle[];
+  lastPitch: number | null;
+}
+
+export interface EngineOptions {
+  glideTime?: number;
+}
+
+export class MarttEngine {
+  readonly ctx: AudioContext;
+  readonly parts = new Map<PartId, PartRuntime>();
+  readonly effects: EffectsChain;
+
+  private mixBus: GainNode;
+  private dryGain: GainNode;
+  private fxSend: GainNode;
+  private fxReturn: GainNode;
+  private sumBus: GainNode;
+  private masterGain: GainNode;
+  private masterAnalyser: AnalyserNode;
+  private meterNode: AudioWorkletNode | null = null;
+  private autoResumeArmed = false;
+  private fallbackLimiter: DynamicsCompressorNode | null = null;
+  private bufferCache = new WeakMap<PcmBuffer, AudioBuffer>();
+  private meterFrame: MeterFrame = { peak: [0, 0], rms: [0, 0], gr: 1 };
+  private started = false;
+
+  masterVolumeDb = 0;
+  fxReturnDb = 0;
+  glideTime = 0;
+  glideEnabled = false;
+
+  constructor(options: EngineOptions = {}) {
+    const Ctor: typeof AudioContext =
+      (window as unknown as { AudioContext: typeof AudioContext }).AudioContext ??
+      (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+    this.ctx = new Ctor({ latencyHint: "interactive" });
+    this.glideTime = options.glideTime ?? 0.12;
+
+    const ctx = this.ctx;
+    this.mixBus = ctx.createGain();
+    this.dryGain = ctx.createGain();
+    this.fxSend = ctx.createGain();
+    this.fxReturn = ctx.createGain();
+    this.sumBus = ctx.createGain();
+    this.masterGain = ctx.createGain();
+    this.masterAnalyser = ctx.createAnalyser();
+    this.masterAnalyser.fftSize = 2048;
+
+    this.effects = new EffectsChain(ctx);
+
+    // partes
+    for (const id of PART_IDS) {
+      const input = ctx.createGain();
+      const pan = ctx.createStereoPanner();
+      const analyser = ctx.createAnalyser();
+      analyser.fftSize = 1024;
+      input.connect(pan);
+      pan.connect(analyser);
+      pan.connect(this.mixBus);
+      this.parts.set(id, {
+        id,
+        input,
+        pan,
+        analyser,
+        volumeDb: -6,
+        panValue: 0,
+        mute: false,
+        solo: false,
+        octave: 0,
+        transpose: 0,
+        sustain: false,
+        instrument: null,
+        voices: [],
+        lastPitch: null,
+      });
+    }
+
+    // roteamento principal
+    this.mixBus.connect(this.effects.input);
+    this.effects.output.connect(this.dryGain);
+    this.dryGain.connect(this.sumBus);
+    this.effects.output.connect(this.fxSend);
+    this.fxSend.connect(this.fxReturn);
+    this.fxReturn.connect(this.sumBus);
+    this.sumBus.connect(this.masterGain);
+    this.masterGain.connect(this.masterAnalyser);
+    this.masterAnalyser.connect(ctx.destination);
+
+    this.setMasterVolume(0);
+    this.setFxReturn(0);
+    this.setFxSend(1);
+  }
+
+  /** Inicializa o AudioWorklet (com fallback real) e retoma o contexto. */
+  async start(): Promise<{ worklet: boolean; sampleRate: number; latency: number }> {
+    const ctx = this.ctx;
+    let worklet = false;
+    if (!this.started) {
+      worklet = await loadMeterWorklet(ctx);
+      if (worklet) {
+        try {
+          this.meterNode = new AudioWorkletNode(ctx, METER_PROCESSOR_NAME, {
+            numberOfInputs: 1,
+            numberOfOutputs: 1,
+            outputChannelCount: [2],
+          });
+          this.meterNode.port.onmessage = (ev: MessageEvent<MeterFrame>) => {
+            this.meterFrame = ev.data;
+          };
+          this.masterAnalyser.disconnect();
+          this.masterAnalyser.connect(this.meterNode);
+          this.meterNode.connect(ctx.destination);
+        } catch {
+          this.meterNode = null;
+          worklet = false;
+        }
+      }
+      if (!worklet) {
+        const comp = ctx.createDynamicsCompressor();
+        comp.threshold.value = -1.5;
+        comp.knee.value = 0;
+        comp.ratio.value = 20;
+        comp.attack.value = 0.002;
+        comp.release.value = 0.18;
+        this.fallbackLimiter = comp;
+        this.masterAnalyser.disconnect();
+        this.masterAnalyser.connect(comp);
+        comp.connect(ctx.destination);
+      }
+      this.started = true;
+    }
+    // `resume()` pode ficar pendente quando a ativação do usuário não é
+    // reconhecida (iframes/WebView): nunca deixamos o boot travar por isso.
+    const state = ctx.state as AudioContextState;
+    if (state !== "running") {
+      await Promise.race([
+        ctx.resume().catch(() => undefined),
+        new Promise<void>((resolve) => setTimeout(resolve, 1500)),
+      ]);
+      if ((ctx.state as AudioContextState) !== "running") this.armAutoResume();
+    }
+    return {
+      worklet,
+      sampleRate: ctx.sampleRate,
+      latency: this.latencyMs(),
+    };
+  }
+
+  /** Tenta retomar o contexto no próximo toque real do usuário. */
+  private armAutoResume(): void {
+    if (this.autoResumeArmed) return;
+    this.autoResumeArmed = true;
+    const handler = (): void => {
+      void this.ctx.resume().catch(() => undefined);
+      if ((this.ctx.state as AudioContextState) === "running") {
+        document.removeEventListener("pointerdown", handler, true);
+        document.removeEventListener("keydown", handler, true);
+        this.autoResumeArmed = false;
+      }
+    };
+    document.addEventListener("pointerdown", handler, true);
+    document.addEventListener("keydown", handler, true);
+  }
+
+  latencyMs(): number {
+    const ctx = this.ctx as AudioContext & { outputLatency?: number };
+    const base = ctx.baseLatency ?? 0;
+    const out = ctx.outputLatency ?? 0;
+    return Math.round((base + out) * 1000 * 10) / 10;
+  }
+
+  /** true quando o AudioWorklet de medição/limitação está ativo. */
+  get hasWorklet(): boolean {
+    return this.meterNode !== null;
+  }
+
+  // ------------------------------------------------------------------ buffers
+
+  private audioBuffer(pcm: PcmBuffer): AudioBuffer {
+    const cached = this.bufferCache.get(pcm);
+    if (cached) return cached;
+    const buf = this.ctx.createBuffer(
+      Math.max(1, pcm.channels.length),
+      pcm.length,
+      pcm.sampleRate,
+    );
+    for (let c = 0; c < pcm.channels.length; c++) {
+      buf.getChannelData(c).set(pcm.channels[c]);
+    }
+    this.bufferCache.set(pcm, buf);
+    return buf;
+  }
+
+  // -------------------------------------------------------------------- partes
+
+  setPartInstrument(part: PartId, instrument: InstrumentDef | null): void {
+    const p = this.parts.get(part);
+    if (!p) return;
+    p.instrument = instrument;
+  }
+
+  setPartVolume(part: PartId, db: number): void {
+    const p = this.parts.get(part);
+    if (!p) return;
+    p.volumeDb = db;
+    this.applyPartGain(p);
+  }
+
+  setPartPan(part: PartId, pan: number): void {
+    const p = this.parts.get(part);
+    if (!p) return;
+    p.panValue = Math.max(-1, Math.min(1, pan));
+    p.pan.pan.value = p.panValue;
+  }
+
+  setPartMute(part: PartId, mute: boolean): void {
+    const p = this.parts.get(part);
+    if (!p) return;
+    p.mute = mute;
+    this.applyPartGain(p);
+  }
+
+  setPartSolo(part: PartId, solo: boolean): void {
+    const p = this.parts.get(part);
+    if (!p) return;
+    p.solo = solo;
+    for (const other of this.parts.values()) this.applyPartGain(other);
+  }
+
+  setPartOctave(part: PartId, octave: number): void {
+    const p = this.parts.get(part);
+    if (p) p.octave = octave;
+  }
+
+  setPartTranspose(part: PartId, semitones: number): void {
+    const p = this.parts.get(part);
+    if (p) p.transpose = semitones;
+  }
+
+  private applyPartGain(p: PartRuntime): void {
+    const anySolo = [...this.parts.values()].some((x) => x.solo);
+    const audible = !p.mute && (!anySolo || p.solo);
+    const target = audible ? dbToGain(p.volumeDb) : 0;
+    const now = this.ctx.currentTime;
+    p.input.gain.cancelScheduledValues(now);
+    p.input.gain.setTargetAtTime(target, now, 0.012);
+  }
+
+  setMasterVolume(db: number): void {
+    this.masterVolumeDb = db;
+    this.masterGain.gain.setTargetAtTime(dbToGain(db), this.ctx.currentTime, 0.012);
+  }
+
+  setFxReturn(db: number): void {
+    this.fxReturnDb = db;
+    this.fxReturn.gain.setTargetAtTime(dbToGain(db), this.ctx.currentTime, 0.012);
+  }
+
+  setFxSend(amount: number): void {
+    this.fxSend.gain.setTargetAtTime(Math.max(0, Math.min(2, amount)), this.ctx.currentTime, 0.02);
+  }
+
+  setGlide(enabled: boolean, time: number): void {
+    this.glideEnabled = enabled;
+    this.glideTime = Math.max(0, Math.min(2, time));
+  }
+
+  setSustain(part: PartId, on: boolean): void {
+    const p = this.parts.get(part);
+    if (!p) return;
+    p.sustain = on;
+    if (!on) {
+      for (const v of [...p.voices]) {
+        if (v.sustained) {
+          v.sustained = false;
+          this.releaseVoice(p, v);
+        }
+      }
+    }
+  }
+
+  setSustainAll(on: boolean): void {
+    for (const id of PART_IDS) this.setSustain(id, on);
+  }
+
+  // --------------------------------------------------------------------- notas
+
+  /** Nota efetiva de uma parte (transpose + octave). */
+  effectiveMidi(part: PartId, midi: number): number {
+    const p = this.parts.get(part);
+    if (!p) return midi;
+    return midi + p.transpose + p.octave * 12;
+  }
+
+  noteOn(part: PartId, midi: number, velocity = 100): void {
+    const p = this.parts.get(part);
+    if (!p || !p.instrument) return;
+    const pitch = this.effectiveMidi(part, midi);
+    const t = this.ctx.currentTime;
+    const vel = Math.max(1, Math.min(127, velocity)) / 127;
+
+    const matching = p.instrument.zones.filter(
+      (z) =>
+        pitch >= z.keyLow &&
+        pitch <= z.keyHigh &&
+        velocity >= z.velLow &&
+        velocity <= z.velHigh,
+    );
+    const zones =
+      matching.length > 0
+        ? matching
+        : p.instrument.zones.filter((z) => pitch >= z.keyLow && pitch <= z.keyHigh);
+    if (zones.length === 0) return;
+
+    for (const zone of zones) this.spawnVoice(p, zone, pitch, vel, t);
+
+    // limite de polifonia por parte
+    while (p.voices.length > MAX_VOICES_PER_PART) {
+      const oldest = p.voices.shift();
+      if (oldest) this.killVoice(oldest, 0.05);
+    }
+    p.lastPitch = pitch;
+  }
+
+  private spawnVoice(
+    p: PartRuntime,
+    zone: SampleZone,
+    pitch: number,
+    vel: number,
+    time: number,
+  ): void {
+    const ctx = this.ctx;
+    const src = ctx.createBufferSource();
+    src.buffer = this.audioBuffer(zone.buffer);
+    if (zone.loop && zone.loopEnd > zone.loopStart) {
+      src.loop = true;
+      src.loopStart = zone.loopStart / zone.buffer.sampleRate;
+      src.loopEnd = zone.loopEnd / zone.buffer.sampleRate;
+    }
+
+    const env = ctx.createGain();
+    const filter = ctx.createBiquadFilter();
+    filter.type = "lowpass";
+    filter.frequency.value = Math.max(200, Math.min(20000, zone.filterFc));
+    filter.Q.value = Math.max(0.1, Math.min(18, zone.filterQ));
+
+    const panner = ctx.createStereoPanner();
+    panner.pan.value = zone.pan;
+
+    const gain = ctx.createGain();
+    const velGain = Math.pow(vel, 1.35);
+    gain.gain.value = dbToGain(zone.gainDb) * velGain;
+
+    src.connect(filter);
+    filter.connect(env);
+    env.connect(panner);
+    panner.connect(gain);
+    gain.connect(p.input);
+
+    const rate = Math.pow(2, (pitch - zone.rootKey + zone.tuneCents / 100) / 12);
+    const glide = this.glideEnabled && p.lastPitch !== null && p.lastPitch !== pitch;
+    if (glide && this.glideTime > 0.001) {
+      const fromRate = Math.pow(2, (p.lastPitch! - zone.rootKey + zone.tuneCents / 100) / 12);
+      src.playbackRate.setValueAtTime(fromRate, time);
+      src.playbackRate.linearRampToValueAtTime(rate, time + this.glideTime);
+    } else {
+      src.playbackRate.setValueAtTime(rate, time);
+    }
+
+    const a = Math.max(0.001, zone.attack);
+    const h = Math.max(0, zone.hold);
+    const d = Math.max(0.001, zone.decay);
+    const s = Math.max(0, Math.min(1, zone.sustain));
+    env.gain.cancelScheduledValues(time);
+    env.gain.setValueAtTime(0, time);
+    env.gain.linearRampToValueAtTime(1, time + a);
+    if (h > 0) env.gain.setValueAtTime(1, time + a + h);
+    if (s < 0.999 || d > 0.005) {
+      env.gain.linearRampToValueAtTime(Math.max(0.0001, s), time + a + h + d);
+    }
+
+    src.start(time);
+    p.voices.push({
+      midi: pitch,
+      source: src,
+      env,
+      filter,
+      zone,
+      startedAt: time,
+      releaseAt: null,
+      sustained: false,
+    });
+  }
+
+  noteOff(part: PartId, midi: number): void {
+    const p = this.parts.get(part);
+    if (!p) return;
+    const pitch = this.effectiveMidi(part, midi);
+    for (const v of [...p.voices]) {
+      if (v.midi !== pitch || v.releaseAt !== null) continue;
+      if (p.sustain) {
+        v.sustained = true;
+        continue;
+      }
+      this.releaseVoice(p, v);
+    }
+  }
+
+  private releaseVoice(p: PartRuntime, v: VoiceHandle): void {
+    const rel = Math.max(0.02, v.zone.release);
+    const now = this.ctx.currentTime;
+    try {
+      v.env.gain.cancelScheduledValues(now);
+      v.env.gain.setTargetAtTime(0, now, rel / 3);
+      v.source.stop(now + rel * 3);
+    } catch {
+      /* já parado */
+    }
+    v.releaseAt = now;
+    setTimeout(
+      () => {
+        const idx = p.voices.indexOf(v);
+        if (idx >= 0) p.voices.splice(idx, 1);
+      },
+      Math.ceil(rel * 3 * 1000) + 60,
+    );
+  }
+
+  private killVoice(v: VoiceHandle, fade = 0.05): void {
+    const now = this.ctx.currentTime;
+    try {
+      v.env.gain.cancelScheduledValues(now);
+      v.env.gain.setTargetAtTime(0, now, fade / 3);
+      v.source.stop(now + fade * 2);
+    } catch {
+      /* ignore */
+    }
+  }
+
+  allNotesOff(): void {
+    for (const p of this.parts.values()) {
+      for (const v of [...p.voices]) this.killVoice(v, 0.03);
+      p.voices.length = 0;
+      p.lastPitch = null;
+    }
+  }
+
+  panic(): void {
+    this.allNotesOff();
+    for (const p of this.parts.values()) p.sustain = false;
+  }
+
+  /** Pitch bend em semitons para as vozes ativas (tempo real). */
+  applyPitchBend(semitones: number): void {
+    const now = this.ctx.currentTime;
+    for (const p of this.parts.values()) {
+      for (const v of p.voices) {
+        if (v.releaseAt !== null) continue;
+        const base = Math.pow(2, (v.midi - v.zone.rootKey + v.zone.tuneCents / 100) / 12);
+        const target = base * Math.pow(2, semitones / 12);
+        try {
+          v.source.playbackRate.cancelScheduledValues(now);
+          v.source.playbackRate.setTargetAtTime(target, now, 0.01);
+        } catch {
+          /* ignore */
+        }
+      }
+    }
+  }
+
+  /** Aftertouch: abre o filtro das vozes ativas (pressão). */
+  applyAftertouch(pressure: number): void {
+    const p = Math.max(0, Math.min(1, pressure));
+    const now = this.ctx.currentTime;
+    for (const part of this.parts.values()) {
+      for (const v of part.voices) {
+        if (v.releaseAt !== null) continue;
+        const target = Math.max(200, Math.min(20000, v.zone.filterFc * (1 + p * 1.5)));
+        try {
+          v.filter.frequency.setTargetAtTime(target, now, 0.03);
+        } catch {
+          /* ignore */
+        }
+      }
+    }
+  }
+
+  // ------------------------------------------------------------------ medição
+
+  /** Pico/RMS do master (do AudioWorklet quando disponível). */
+  masterMeter(): MeterFrame {
+    if (this.meterNode) return this.meterFrame;
+    const buf = new Float32Array(this.masterAnalyser.fftSize);
+    this.masterAnalyser.getFloatTimeDomainData(buf);
+    let peak = 0;
+    let sum = 0;
+    for (let i = 0; i < buf.length; i++) {
+      const a = Math.abs(buf[i]);
+      if (a > peak) peak = a;
+      sum += buf[i] * buf[i];
+    }
+    const rms = Math.sqrt(sum / buf.length);
+    return { peak: [peak, peak], rms: [rms, rms], gr: 1 };
+  }
+
+  /** Pico de uma parte (medidor do mixer). */
+  partPeak(part: PartId): number {
+    const p = this.parts.get(part);
+    if (!p) return 0;
+    const buf = new Float32Array(p.analyser.fftSize);
+    p.analyser.getFloatTimeDomainData(buf);
+    let peak = 0;
+    for (let i = 0; i < buf.length; i++) {
+      const a = Math.abs(buf[i]);
+      if (a > peak) peak = a;
+    }
+    return peak;
+  }
+
+  /** RMS do sinal antes/depois do compressor, em dB (redução de ganho real). */
+  gainReductionDb(): number {
+    const read = (a: AnalyserNode): number => {
+      const buf = new Float32Array(a.fftSize);
+      a.getFloatTimeDomainData(buf);
+      let sum = 0;
+      for (let i = 0; i < buf.length; i++) sum += buf[i] * buf[i];
+      const rms = Math.sqrt(sum / buf.length);
+      return rms > 1e-7 ? 20 * Math.log10(rms) : -120;
+    };
+    const inDb = read(this.effects.comp.meter.input);
+    const outDb = read(this.effects.comp.meter.output);
+    if (inDb <= -119 && outDb <= -119) return 0;
+    return Math.max(0, inDb - outDb);
+  }
+
+  /** Renderiza offline um acorde para verificação de áudio real. */
+  static async renderOffline(
+    build: (ctx: OfflineAudioContext) => void,
+    seconds: number,
+    sampleRate = 44100,
+    channels = 2,
+  ): Promise<AudioBuffer> {
+    const ctx = new OfflineAudioContext(channels, Math.ceil(seconds * sampleRate), sampleRate);
+    build(ctx);
+    return ctx.startRendering();
+  }
+
+  dispose(): void {
+    this.panic();
+    void this.ctx.close();
+  }
+}

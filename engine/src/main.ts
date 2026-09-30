@@ -1,0 +1,1190 @@
+/**
+ * MARTT STAGE KEYS — entrada do motor/UI.
+ * Liga motor de áudio, biblioteca (Factory + SF2), presets, MIDI, teclado
+ * virtual, detecção de nota por áudio e a ponte com o shell nativo.
+ */
+
+import { HostBridge } from "./bridge";
+import { MarttEngine } from "./audio/engine";
+import { NoteDetector } from "./audio/note-detect";
+import {
+  MidiInput,
+  decodeMidiMessage,
+  formatMidiEvent,
+  type MidiEvent,
+  type MidiMonitorEntry,
+} from "./midi/input";
+import { Library } from "./state/library";
+import { createSelfTest, type SelfTestReport } from "./selftest";
+import { meterWorkletError } from "./audio/worklet";
+import {
+  FACTORY_PRESETS,
+  deleteUserPreset,
+  exportPreset,
+  findPreset,
+  importPreset,
+  listUserPresets,
+  saveUserPreset,
+} from "./state/presets";
+import { Store, type TabId } from "./state/store";
+import {
+  describeTarget,
+  midiToName,
+  partPlaysNote,
+  type FaderId,
+  type MidiMapping,
+  type PartId,
+  type PresetData,
+  type ZoneMode,
+} from "./types";
+import { base64ToArrayBuffer, clamp, h } from "./ui/dom";
+import { createKeyboard, type KeyboardHandle } from "./ui/keyboard";
+import {
+  buildFxPanel,
+  buildKeysPanel,
+  buildMixerPanel,
+  type Panel,
+  type PanelDeps,
+} from "./ui/panels-main";
+import {
+  buildMidiPanel,
+  buildPresetPanel,
+  buildSoundPanel,
+  buildZonesPanel,
+  type LibPanelDeps,
+} from "./ui/panels-lib";
+
+const bridge = new HostBridge();
+const engine = new MarttEngine();
+const library = new Library();
+const store = new Store();
+
+const midiLog: MidiMonitorEntry[] = [];
+let midiLogId = 1;
+let midiDevices: { id: string; name: string; manufacturer: string; connected: boolean }[] = [];
+let midiStatus: { available: boolean; error: string | null; sysex: boolean } = {
+  available: false,
+  error: "não inicializado",
+  sysex: false,
+};
+let sustainOn = false;
+let modValue = 0;
+let expression = 1;
+let lastPresetSignature = "";
+
+/** notas ativas por parte (para note-off correto em layers/split) */
+const activeRouting = new Map<number, PartId[]>();
+
+const noteDetector = new NoteDetector((state) => {
+  store.patchUi({
+    noteDetect: {
+      running: state.running,
+      error: state.error,
+      noteName: state.note?.name ?? "",
+      octave: state.note?.octave ?? null,
+      cents: state.note?.cents ?? 0,
+      level: state.level,
+    },
+  });
+});
+
+const midi = new MidiInput({
+  onEvent: (ev, device) => handleMidiEvent(ev, device),
+  onDevices: (devs) => {
+    midiDevices = devs;
+    store.notifyNow();
+  },
+  onState: (s) => {
+    midiStatus = s;
+    store.notifyNow();
+  },
+});
+
+/** ------------------------------------------------------------- utilidades */
+
+function toast(message: string): void {
+  store.patchUi({ status: message });
+}
+
+function busy(message: string | null): void {
+  store.patchUi({ busy: message });
+}
+
+function currentPreset(): PresetData {
+  return store.get().preset;
+}
+
+function persistCurrent(): void {
+  try {
+    const p = currentPreset();
+    localStorage.setItem("martt.current.v1", JSON.stringify(p));
+  } catch {
+    /* quota */
+  }
+}
+
+let persistTimer: number | null = null;
+function schedulePersist(): void {
+  if (persistTimer !== null) return;
+  persistTimer = setTimeout(() => {
+    persistTimer = null;
+    persistCurrent();
+    void bridge.mirrorSave("martt.current.v1", JSON.stringify(currentPreset()));
+  }, 700) as unknown as number;
+}
+
+/** Aplica todo o estado de um preset ao motor de áudio. */
+async function applyPresetToEngine(preset: PresetData, loadInstruments = true): Promise<void> {
+  const state = store.get();
+  engine.setMasterVolume(state.master.volumeDb);
+  engine.setFxReturn(state.master.fxDb);
+  engine.setGlide(preset.glide.on, preset.glide.time);
+  engine.effects.setEq(preset.eq);
+  engine.effects.setComp(preset.comp);
+  engine.effects.setReverb(preset.reverb);
+  engine.effects.setDelay(preset.delay);
+  engine.effects.setChorus(preset.chorus);
+  for (const part of preset.parts) {
+    engine.setPartVolume(part.id, part.volumeDb);
+    engine.setPartPan(part.id, part.pan);
+    engine.setPartMute(part.id, part.mute);
+    engine.setPartSolo(part.id, part.solo);
+    engine.setPartOctave(part.id, part.octave);
+    engine.setPartTranspose(part.id, part.transpose);
+  }
+  if (!loadInstruments) return;
+  for (const part of preset.parts) {
+    if (!part.instrumentId) {
+      engine.setPartInstrument(part.id, null);
+      continue;
+    }
+    busy(`CARREGANDO ${part.id}…`);
+    const inst = await library.ensure(part.instrumentId, (msg) => busy(msg));
+    engine.setPartInstrument(part.id, inst);
+  }
+  busy(null);
+}
+
+/** Roteia uma nota para as partes que devem tocá-la (layers/split). */
+function routeNoteOn(midi: number, velocity: number): void {
+  const state = store.get();
+  const parts: PartId[] = [];
+  for (const part of state.preset.parts) {
+    if (!part.instrumentId) continue;
+    if (!partPlaysNote(part, midi, state.preset.splitPoint)) continue;
+    engine.noteOn(part.id, midi, velocity);
+    parts.push(part.id);
+  }
+  if (parts.length > 0) activeRouting.set(midi, parts);
+  store.patchUi({ lastNote: midiToName(midi) });
+}
+
+function routeNoteOff(midi: number): void {
+  const parts = activeRouting.get(midi);
+  if (!parts) return;
+  for (const part of parts) engine.noteOff(part, midi);
+  activeRouting.delete(midi);
+}
+
+function setSustain(on: boolean): void {
+  sustainOn = on;
+  engine.setSustainAll(on);
+  store.notifyNow();
+}
+
+/** --------------------------------------------------------------- MIDI */
+
+function pushLog(ev: MidiEvent, device: string): void {
+  midiLog.push({ ...ev, id: midiLogId++, device, text: formatMidiEvent(ev) });
+  if (midiLog.length > 300) midiLog.splice(0, midiLog.length - 300);
+}
+
+function handleMidiEvent(ev: MidiEvent, device: string): void {
+  const state = store.get();
+  const filter = state.preset.midi.channel;
+  if (filter !== "any" && ev.channel >= 0 && ev.channel !== filter) {
+    pushLog(ev, device);
+    return;
+  }
+  pushLog(ev, device);
+
+  // MIDI LEARN tem prioridade sobre o mapeamento padrão
+  const learn = state.ui.learnTarget;
+  if (learn && ev.type === "cc" && ev.data1 !== 64 && ev.data1 !== 0 && ev.data1 !== 32) {
+    store.update((draft) => {
+      draft.preset.midi.mappings = [
+        ...draft.preset.midi.mappings.filter((m) => m.target !== learn),
+        {
+          id: `map${Date.now().toString(36)}`,
+          target: learn,
+          cc: ev.data1,
+          channel: filter,
+          min: 0,
+          max: 1,
+        } as MidiMapping,
+      ];
+      draft.ui.learnTarget = null;
+      draft.ui.status = `LEARN: ${describeTarget(learn)} ← CC${ev.data1}`;
+    });
+    persistCurrent();
+    applyMappingValue(learn, ev.data2);
+    bridge.haptic("success");
+    return;
+  }
+
+  // mapeamentos do preset
+  for (const m of state.preset.midi.mappings) {
+    if (ev.type === "cc" && ev.data1 === m.cc && (m.channel === "any" || m.channel === ev.channel)) {
+      applyMappingValue(m.target, ev.data2);
+    }
+  }
+
+  switch (ev.type) {
+    case "noteon":
+      routeNoteOn(ev.data1, ev.data2);
+      break;
+    case "noteoff":
+      routeNoteOff(ev.data1);
+      break;
+    case "pitchbend":
+      engine.applyPitchBend(ev.bend * 2);
+      break;
+    case "chan-aft":
+      engine.applyAftertouch(ev.data1 / 127);
+      break;
+    case "cc":
+      handleCc(ev.data1, ev.data2);
+      break;
+    case "program":
+      if (state.preset.midi.programChange) {
+        const part = state.preset.parts.find((p) => p.id === state.ui.activePart);
+        const item = part?.instrumentId
+          ? library.get(part.instrumentId)
+          : undefined;
+        if (item?.sf2Id) {
+          const target = library.findByProgram(item.sf2Id, ev.data1);
+          if (target) void assignInstrument(target.id);
+        }
+      }
+      break;
+    default:
+      break;
+  }
+}
+
+function handleCc(cc: number, value: number): void {
+  const v = value / 127;
+  switch (cc) {
+    case 7: // volume -> MASTER
+      store.update((d) => {
+        d.master.volumeDb = -60 + v * 66;
+      });
+      engine.setMasterVolume(store.get().master.volumeDb * expression);
+      break;
+    case 11: // expression
+      expression = v;
+      engine.setMasterVolume(store.get().master.volumeDb * expression);
+      break;
+    case 1: // modulação -> brilho
+      modValue = v;
+      engine.applyAftertouch(v);
+      break;
+    case 10: // pan da parte ativa
+      store.update((d) => {
+        const p = d.preset.parts.find((x) => x.id === d.ui.activePart);
+        if (p) p.pan = (v - 0.5) * 2;
+      });
+      engine.setPartPan(store.get().ui.activePart, (v - 0.5) * 2);
+      break;
+    case 64:
+      setSustain(value >= 64);
+      break;
+    case 123:
+      engine.panic();
+      activeRouting.clear();
+      break;
+    default:
+      break;
+  }
+  void modValue;
+}
+
+function applyMappingValue(target: string, value: number): void {
+  const v = value / 127;
+  if (target === "master.volume") {
+    store.update((d) => {
+      d.master.volumeDb = -60 + v * 66;
+    });
+    engine.setMasterVolume(store.get().master.volumeDb);
+    return;
+  }
+  if (target === "fx.return") {
+    store.update((d) => {
+      d.master.fxDb = -60 + v * 66;
+    });
+    engine.setFxReturn(store.get().master.fxDb);
+    return;
+  }
+  if (target.startsWith("part.")) {
+    const [, id, prop] = target.split(".");
+    const part = id as PartId;
+    if (prop === "volume") {
+      const db = -60 + v * 66;
+      store.update((d) => {
+        const p = d.preset.parts.find((x) => x.id === part);
+        if (p) p.volumeDb = db;
+      });
+      engine.setPartVolume(part, db);
+    } else if (prop === "pan") {
+      const pan = (v - 0.5) * 2;
+      store.update((d) => {
+        const p = d.preset.parts.find((x) => x.id === part);
+        if (p) p.pan = pan;
+      });
+      engine.setPartPan(part, pan);
+    }
+    return;
+  }
+  switch (target) {
+    case "fx.eq.low":
+      store.update((d) => {
+        d.preset.eq.low = (v - 0.5) * 30;
+      });
+      engine.effects.setEq({ low: (v - 0.5) * 30 });
+      break;
+    case "fx.eq.mid":
+      store.update((d) => {
+        d.preset.eq.mid = (v - 0.5) * 30;
+      });
+      engine.effects.setEq({ mid: (v - 0.5) * 30 });
+      break;
+    case "fx.eq.high":
+      store.update((d) => {
+        d.preset.eq.high = (v - 0.5) * 30;
+      });
+      engine.effects.setEq({ high: (v - 0.5) * 30 });
+      break;
+    case "fx.comp.threshold":
+      store.update((d) => {
+        d.preset.comp.threshold = -48 + v * 48;
+      });
+      engine.effects.setComp({ threshold: -48 + v * 48 });
+      break;
+    case "fx.reverb.mix":
+      store.update((d) => {
+        d.preset.reverb.mix = v;
+      });
+      engine.effects.setReverb({ mix: v });
+      break;
+    case "fx.delay.mix":
+      store.update((d) => {
+        d.preset.delay.mix = v;
+      });
+      engine.effects.setDelay({ mix: v });
+      break;
+    case "fx.chorus.mix":
+      store.update((d) => {
+        d.preset.chorus.mix = v;
+      });
+      engine.effects.setChorus({ mix: v });
+      break;
+    case "fx.glide.time":
+      store.update((d) => {
+        d.preset.glide.time = 0.01 + v * 1.19;
+      });
+      engine.setGlide(store.get().preset.glide.on, 0.01 + v * 1.19);
+      break;
+    default:
+      break;
+  }
+  schedulePersist();
+}
+
+/** --------------------------------------------------------- ações da UI */
+
+async function assignInstrumentToPart(part: PartId, itemId: string): Promise<void> {
+  const item = library.get(itemId);
+  if (!item) return;
+  busy(`CARREGANDO ${item.name}…`);
+  const inst = await library.ensure(itemId, (msg) => busy(msg));
+  if (!inst) {
+    busy(null);
+    toast("FALHA AO CARREGAR SOM");
+    return;
+  }
+  engine.setPartInstrument(part, inst);
+  store.update((d) => {
+    const p = d.preset.parts.find((x) => x.id === part);
+    if (p) p.instrumentId = itemId;
+    d.preset.updatedAt = Date.now();
+  });
+  busy(null);
+  toast(`${part}: ${inst.name.toUpperCase()}`);
+  schedulePersist();
+}
+
+async function assignInstrument(itemId: string): Promise<void> {
+  await assignInstrumentToPart(store.get().ui.activePart, itemId);
+}
+
+function loadPreset(id: string): void {
+  const preset = findPreset(id);
+  if (!preset) return;
+  store.replacePreset(JSON.parse(JSON.stringify(preset)) as PresetData);
+  store.patchUi({ status: `PRESET ${preset.name.toUpperCase()}` });
+  void applyPresetToEngine(store.get().preset, true).then(() => schedulePersist());
+}
+
+function savePreset(): void {
+  const p = currentPreset();
+  const ok = saveUserPreset({ ...p, factory: false });
+  toast(ok ? `PRESET SALVO: ${p.name.toUpperCase()}` : "FALHA AO SALVAR");
+}
+
+function savePresetAs(): void {
+  const name = prompt("Nome do novo preset:", `${currentPreset().name} 2`);
+  if (!name) return;
+  const copy = JSON.parse(JSON.stringify(currentPreset())) as PresetData;
+  copy.id = `p${Date.now().toString(36)}`;
+  copy.name = name.slice(0, 40).toUpperCase();
+  copy.factory = false;
+  copy.createdAt = Date.now();
+  copy.updatedAt = Date.now();
+  store.replacePreset(copy);
+  saveUserPreset(copy);
+  toast(`SALVO COMO ${copy.name}`);
+}
+
+function duplicatePreset(id: string): void {
+  const all = [...FACTORY_PRESETS, ...listUserPresets()];
+  const src = all.find((p) => p.id === id);
+  if (!src) return;
+  const copy = JSON.parse(JSON.stringify(src)) as PresetData;
+  copy.id = `p${Date.now().toString(36)}`;
+  copy.name = `${src.name} COPY`;
+  copy.factory = false;
+  copy.createdAt = Date.now();
+  copy.updatedAt = Date.now();
+  saveUserPreset(copy);
+  store.replacePreset(copy);
+  toast(`DUPLICADO: ${copy.name}`);
+}
+
+function deletePreset(id: string): void {
+  const preset = findPreset(id);
+  if (!preset) return;
+  if (preset.factory) {
+    toast("PRESETS DE FÁBRICA NÃO PODEM SER EXCLUÍDOS");
+    return;
+  }
+  if (!confirm(`Excluir o preset "${preset.name}"?`)) return;
+  deleteUserPreset(id);
+  const next = [...FACTORY_PRESETS, ...listUserPresets()][0];
+  if (next) loadPreset(next.id);
+  toast("PRESET EXCLUÍDO");
+}
+
+function toggleFavoritePreset(id: string): void {
+  const all = [...FACTORY_PRESETS, ...listUserPresets()];
+  const found = all.find((p) => p.id === id);
+  if (!found) return;
+  const next = !found.favorite;
+  if (found.factory) {
+    toast("PRESET DE FÁBRICA — FAVORITE DISPONÍVEL APÓS SALVAR");
+    return;
+  }
+  const copy = { ...found, favorite: next };
+  saveUserPreset(copy);
+  if (currentPreset().id === id) store.update((d) => void (d.preset.favorite = next));
+  store.notifyNow();
+}
+
+async function importPresetFile(): Promise<void> {
+  const file = await bridge.pickFile(".json,application/json");
+  if (!file) return;
+  try {
+    const text = new TextDecoder().decode(file.bytes);
+    const preset = importPreset(text);
+    saveUserPreset(preset);
+    store.replacePreset(preset);
+    await applyPresetToEngine(preset, true);
+    toast(`IMPORTADO: ${preset.name}`);
+  } catch (err) {
+    toast(`FALHA NO IMPORT: ${err instanceof Error ? err.message : "arquivo inválido"}`);
+  }
+}
+
+async function exportPresetFile(): Promise<void> {
+  const text = exportPreset(currentPreset());
+  const name = `${currentPreset().name.replace(/[^\w\-]+/g, "_")}.marttpreset.json`;
+  const dest = await bridge.saveText(name, text);
+  toast(dest ? `EXPORTADO: ${dest}` : "EXPORTAÇÃO INDISPONÍVEL");
+}
+
+async function importSf2(): Promise<void> {
+  const file = await bridge.pickFile(".sf2,audio/x-soundfont,application/octet-stream");
+  if (!file) return;
+  busy("ANALISANDO SF2…");
+  try {
+    const result = await library.importSf2(file.bytes, file.name, "file");
+    busy(null);
+    store.patchUi({
+      sf2Tab: "IMPORTED",
+      status: `SF2: ${result.bank.name} · ${result.presets.length} PRESETS`,
+    });
+    store.notifyNow();
+    toast(
+      `${result.presets.length} PRESETS · ${result.bank.instruments.length} INSTRUMENTOS · ${(result.bank.byteLength / 1048576).toFixed(1)} MB`,
+    );
+  } catch (err) {
+    busy(null);
+    toast(`SF2 INVÁLIDO: ${err instanceof Error ? err.message : "erro"}`);
+  }
+}
+
+function setZone(part: PartId, zone: ZoneMode): void {
+  store.update((d) => {
+    const p = d.preset.parts.find((x) => x.id === part);
+    if (p) p.zone = zone;
+  });
+  schedulePersist();
+}
+
+function quickLayer(): void {
+  const order: PartId[] = ["PIANO", "STRINGS", "PAD"];
+  const defaults: Record<string, string> = {
+    PIANO: "factory.grand-piano",
+    STRINGS: "factory.string-ensemble",
+    PAD: "factory.warm-pad",
+  };
+  void (async () => {
+    for (const part of order) {
+      const state = store.get();
+      const p = state.preset.parts.find((x) => x.id === part);
+      const id = p?.instrumentId ?? defaults[part];
+      store.update((d) => {
+        const target = d.preset.parts.find((x) => x.id === part);
+        if (target) {
+          target.instrumentId = id;
+          target.zone = "LAYER";
+        }
+      });
+      const inst = await library.ensure(id, (m) => busy(m));
+      engine.setPartInstrument(part, inst);
+      engine.setPartVolume(part, part === "PIANO" ? -6 : part === "STRINGS" ? -11 : -15);
+    }
+    store.update((d) => {
+      d.preset.parts.forEach((p) => {
+        if (order.includes(p.id)) p.volumeDb = p.id === "PIANO" ? -6 : p.id === "STRINGS" ? -11 : -15;
+      });
+    });
+    busy(null);
+    toast("LAYER: PIANO + STRINGS + PAD");
+    schedulePersist();
+  })();
+}
+
+function quickSplit(): void {
+  void (async () => {
+    store.update((d) => {
+      d.preset.splitPoint = 60;
+      const bass = d.preset.parts.find((x) => x.id === "BASS");
+      const piano = d.preset.parts.find((x) => x.id === "PIANO");
+      if (bass) {
+        bass.instrumentId = bass.instrumentId ?? "factory.synth-bass";
+        bass.zone = "LEFT";
+        bass.volumeDb = -4;
+      }
+      if (piano) {
+        piano.instrumentId = piano.instrumentId ?? "factory.grand-piano";
+        piano.zone = "RIGHT";
+        piano.volumeDb = -4;
+      }
+    });
+    const state = store.get();
+    for (const id of ["BASS", "PIANO"] as PartId[]) {
+      const p = state.preset.parts.find((x) => x.id === id);
+      if (!p?.instrumentId) continue;
+      const inst = await library.ensure(p.instrumentId, (m) => busy(m));
+      engine.setPartInstrument(id, inst);
+      engine.setPartVolume(id, p.volumeDb);
+    }
+    keyboard.setSplitPoint(60);
+    busy(null);
+    toast("SPLIT: BASS ESQ. / PIANO DIR. (C4)");
+    schedulePersist();
+  })();
+}
+
+/** ------------------------------------------------------ deps dos painéis */
+
+const panelDeps: PanelDeps = {
+  actions: {
+    setFader(id: FaderId, db: number) {
+      if (id === "MASTER") {
+        store.update((d) => void (d.master.volumeDb = db));
+        engine.setMasterVolume(db);
+      } else if (id === "FX") {
+        store.update((d) => void (d.master.fxDb = db));
+        engine.setFxReturn(db);
+      } else {
+        store.update((d) => {
+          const p = d.preset.parts.find((x) => x.id === id);
+          if (p) p.volumeDb = db;
+        });
+        engine.setPartVolume(id as PartId, db);
+      }
+      schedulePersist();
+    },
+    setPartPan(part, pan) {
+      store.update((d) => {
+        const p = d.preset.parts.find((x) => x.id === part);
+        if (p) p.pan = pan;
+      });
+      engine.setPartPan(part, pan);
+      schedulePersist();
+    },
+    toggleMute(part) {
+      const p = store.get().preset.parts.find((x) => x.id === part);
+      if (!p) return;
+      engine.setPartMute(part, !p.mute);
+      store.update((d) => {
+        const t = d.preset.parts.find((x) => x.id === part);
+        if (t) t.mute = !t.mute;
+      });
+      schedulePersist();
+    },
+    toggleSolo(part) {
+      const p = store.get().preset.parts.find((x) => x.id === part);
+      if (!p) return;
+      engine.setPartSolo(part, !p.solo);
+      store.update((d) => {
+        const t = d.preset.parts.find((x) => x.id === part);
+        if (t) t.solo = !t.solo;
+      });
+      schedulePersist();
+    },
+    setActivePart(part) {
+      store.patchUi({ activePart: part });
+    },
+    shiftKeyboardOctave(delta) {
+      const state = store.get();
+      const base = clamp(state.ui.keyboardBase + delta * 12, 12, 96);
+      store.patchUi({ keyboardBase: base });
+      keyboard.setRange(base, whiteKeys());
+    },
+    shiftPartOctave(delta) {
+      const part = store.get().ui.activePart;
+      const p = store.get().preset.parts.find((x) => x.id === part);
+      if (!p) return;
+      const next = clamp(p.octave + delta, -3, 3);
+      engine.setPartOctave(part, next);
+      store.update((d) => {
+        const t = d.preset.parts.find((x) => x.id === part);
+        if (t) t.octave = next;
+      });
+      schedulePersist();
+    },
+    shiftPartTranspose(delta) {
+      const part = store.get().ui.activePart;
+      const p = store.get().preset.parts.find((x) => x.id === part);
+      if (!p) return;
+      const next = clamp(p.transpose + delta, -12, 12);
+      engine.setPartTranspose(part, next);
+      store.update((d) => {
+        const t = d.preset.parts.find((x) => x.id === part);
+        if (t) t.transpose = next;
+      });
+      schedulePersist();
+    },
+    toggleSustain() {
+      setSustain(!sustainOn);
+    },
+    panic() {
+      engine.panic();
+      activeRouting.clear();
+      keyboard.clearHighlights();
+      toast("PANIC");
+    },
+    setGlide(patch) {
+      store.update((d) => {
+        if (patch.on !== undefined) d.preset.glide.on = patch.on;
+        if (patch.time !== undefined) d.preset.glide.time = patch.time;
+      });
+      const g = store.get().preset.glide;
+      engine.setGlide(g.on, g.time);
+      schedulePersist();
+    },
+    setEq(patch) {
+      store.update((d) => Object.assign(d.preset.eq, patch));
+      engine.effects.setEq(store.get().preset.eq);
+      schedulePersist();
+    },
+    setComp(patch) {
+      store.update((d) => Object.assign(d.preset.comp, patch));
+      engine.effects.setComp(store.get().preset.comp);
+      schedulePersist();
+    },
+    setReverb(patch) {
+      store.update((d) => Object.assign(d.preset.reverb, patch));
+      engine.effects.setReverb(store.get().preset.reverb);
+      schedulePersist();
+    },
+    setDelay(patch) {
+      store.update((d) => Object.assign(d.preset.delay, patch));
+      engine.effects.setDelay(store.get().preset.delay);
+      schedulePersist();
+    },
+    setChorus(patch) {
+      store.update((d) => Object.assign(d.preset.chorus, patch));
+      engine.effects.setChorus(store.get().preset.chorus);
+      schedulePersist();
+    },
+    beginLearn(target) {
+      store.patchUi({ learnTarget: target, status: `LEARN: ${describeTarget(target)}` });
+      bridge.haptic("medium");
+    },
+    async startNoteDetection() {
+      const granted = await bridge.requestMicPermission();
+      if (!granted) {
+        store.patchUi({
+          noteDetect: {
+            running: false,
+            error: "Permissão de microfone negada",
+            noteName: "",
+            octave: null,
+            cents: 0,
+            level: 0,
+          },
+        });
+        return;
+      }
+      await noteDetector.start();
+    },
+    stopNoteDetection() {
+      noteDetector.stop();
+    },
+    setTab(tab) {
+      store.patchUi({ tab });
+    },
+    sustainOn() {
+      return sustainOn;
+    },
+    haptic(kind) {
+      bridge.haptic(kind);
+    },
+  },
+  getPartPeak: (part) => engine.partPeak(part),
+  getMasterPeak: () => {
+    const m = engine.masterMeter();
+    return [m.peak[0], m.peak[1]];
+  },
+  getGainReduction: () => engine.gainReductionDb(),
+  getInstrumentName: (part) => {
+    const p = store.get().preset.parts.find((x) => x.id === part);
+    if (!p?.instrumentId) return "sem som";
+    return library.get(p.instrumentId)?.name ?? "—";
+  },
+};
+
+const libDeps: LibPanelDeps = {
+  actions: {
+    assignInstrument: (id) => void assignInstrument(id),
+    toggleFavoriteItem(id) {
+      library.toggleFavorite(id);
+      store.notifyNow();
+    },
+    async deleteItem(id) {
+      const item = library.get(id);
+      if (!item) return;
+      if (!confirm(`Excluir "${item.name}" da biblioteca?`)) return;
+      await library.deleteItem(id);
+      for (const part of store.get().preset.parts) {
+        if (part.instrumentId === id) {
+          engine.setPartInstrument(part.id, null);
+          store.update((d) => {
+            const t = d.preset.parts.find((x) => x.id === part.id);
+            if (t) t.instrumentId = null;
+          });
+        }
+      }
+      store.notifyNow();
+      toast("SOM EXCLUÍDO");
+    },
+    importSf2: () => void importSf2(),
+    setSf2Search: (q) => store.patchUi({ sf2Search: q }),
+    setSf2Tab: (tab) => store.patchUi({ sf2Tab: tab }),
+    loadPreset,
+    savePreset,
+    savePresetAs,
+    duplicatePreset,
+    deletePreset,
+    toggleFavoritePreset,
+    importPreset: () => void importPresetFile(),
+    exportPreset: () => void exportPresetFile(),
+    setZone,
+    setSplit(midi) {
+      const value = clamp(midi, 21, 108);
+      store.update((d) => void (d.preset.splitPoint = value));
+      keyboard.setSplitPoint(value);
+      schedulePersist();
+    },
+    quickLayer,
+    quickSplit,
+    setMidiChannel(channel) {
+      store.update((d) => void (d.preset.midi.channel = channel));
+      schedulePersist();
+    },
+    toggleProgramChange() {
+      store.update((d) => void (d.preset.midi.programChange = !d.preset.midi.programChange));
+      schedulePersist();
+    },
+    removeMapping(id) {
+      store.update((d) => {
+        d.preset.midi.mappings = d.preset.midi.mappings.filter((m) => m.id !== id);
+      });
+      schedulePersist();
+    },
+    cancelLearn() {
+      store.patchUi({ learnTarget: null, status: "LEARN CANCELADO" });
+    },
+    clearMidiLog() {
+      midiLog.length = 0;
+      store.notifyNow();
+    },
+    setTab: (tab) => store.patchUi({ tab }),
+  },
+  library,
+  getMidiLog: () => midiLog,
+  getMidiDevices: () => midiDevices,
+  getMidiStatus: () => midiStatus,
+  getInstrumentName: panelDeps.getInstrumentName,
+};
+
+/** ------------------------------------------------------------ shell da UI */
+
+const TAB_LABELS: { id: TabId; label: string }[] = [
+  { id: "KEYS", label: "KEYS" },
+  { id: "MIXER", label: "MIXER" },
+  { id: "FX", label: "FX" },
+  { id: "SOUND", label: "SOUND" },
+  { id: "PRESET", label: "PRESET" },
+  { id: "MIDI", label: "MIDI" },
+  { id: "ZONES", label: "ZONES" },
+];
+
+const root = document.getElementById("martt-root") ?? document.body;
+
+const app = h("div", "app");
+const topbar = h("header", "topbar");
+const brand = h("div", "brand");
+brand.appendChild(h("span", "brand-main", "MARTT"));
+brand.appendChild(h("span", "brand-sub", "STAGE KEYS"));
+const statusRow = h("div", "status-row");
+const chipAudio = h("span", "chip", "AUDIO");
+const chipMidi = h("span", "chip", "MIDI");
+const chipLat = h("span", "chip", "— ms");
+statusRow.appendChild(chipAudio);
+statusRow.appendChild(chipMidi);
+statusRow.appendChild(chipLat);
+topbar.appendChild(brand);
+topbar.appendChild(statusRow);
+
+const tabbar = h("nav", "tabbar");
+const tabButtons = new Map<TabId, HTMLButtonElement>();
+for (const t of TAB_LABELS) {
+  const b = h("button", "tab", t.label);
+  b.type = "button";
+  b.addEventListener("click", () => store.patchUi({ tab: t.id }));
+  tabbar.appendChild(b);
+  tabButtons.set(t.id, b);
+}
+
+const workspace = h("main", "workspace");
+
+const panels: Record<TabId, Panel> = {
+  KEYS: buildKeysPanel(panelDeps),
+  MIXER: buildMixerPanel(panelDeps),
+  FX: buildFxPanel(panelDeps),
+  SOUND: buildSoundPanel(libDeps),
+  PRESET: buildPresetPanel(libDeps),
+  MIDI: buildMidiPanel(libDeps),
+  ZONES: buildZonesPanel(libDeps),
+};
+
+for (const [id, panel] of Object.entries(panels)) {
+  panel.el.dataset.panel = id;
+  workspace.appendChild(panel.el);
+}
+
+const keyboardFooter = h("footer", "keyboard-footer");
+const kbdToolbar = h("div", "kbd-toolbar");
+const octDown = h("button", "btn step", "OCT −");
+const octUp = h("button", "btn step", "OCT +");
+const kbdRange = h("div", "kbd-range", "C3 – C5");
+const sustainLed = h("button", "btn led", "SUSTAIN");
+const splitLed = h("div", "kbd-split", "SPLIT C4");
+octDown.type = "button";
+octUp.type = "button";
+sustainLed.type = "button";
+octDown.addEventListener("click", () => panelDeps.actions.shiftKeyboardOctave(-1));
+octUp.addEventListener("click", () => panelDeps.actions.shiftKeyboardOctave(1));
+sustainLed.addEventListener("click", () => setSustain(!sustainOn));
+kbdToolbar.appendChild(octDown);
+kbdToolbar.appendChild(kbdRange);
+kbdToolbar.appendChild(octUp);
+kbdToolbar.appendChild(sustainLed);
+kbdToolbar.appendChild(splitLed);
+keyboardFooter.appendChild(kbdToolbar);
+
+let keyboard: KeyboardHandle;
+
+function whiteKeys(): number {
+  const width = window.innerWidth;
+  if (width < 480) return clamp(Math.round(width / 36), 8, 12);
+  if (width < 900) return clamp(Math.round(width / 34), 10, 20);
+  return clamp(Math.round(width / 32), 14, 30);
+}
+
+keyboard = createKeyboard({
+  lowNote: store.get().ui.keyboardBase,
+  whiteKeys: whiteKeys(),
+  onNoteOn: (midi, velocity) => routeNoteOn(midi, velocity),
+  onNoteOff: (midi) => routeNoteOff(midi),
+  onHaptic: (kind) => bridge.haptic(kind),
+  onSplitChange: (midi) => {
+    store.update((d) => void (d.preset.splitPoint = midi));
+    schedulePersist();
+  },
+});
+keyboardFooter.appendChild(keyboard.el);
+
+app.appendChild(topbar);
+app.appendChild(tabbar);
+app.appendChild(workspace);
+app.appendChild(keyboardFooter);
+root.appendChild(app);
+
+// overlay de energia (o navegador exige um gesto para iniciar o áudio)
+const power = h("div", "power-overlay");
+const powerInner = h("div", "power-inner");
+powerInner.appendChild(h("div", "power-brand", "MARTT STAGE KEYS"));
+powerInner.appendChild(
+  h("div", "power-sub", "PROFESSIONAL SOUND · MIDI & KEYBOARD WORKSTATION"),
+);
+const powerBtn = h("button", "btn power", "LIGAR ENGINE");
+powerBtn.type = "button";
+powerInner.appendChild(powerBtn);
+powerInner.appendChild(
+  h("div", "power-hint", "O áudio é iniciado após o primeiro toque (política dos navegadores)."),
+);
+power.appendChild(powerInner);
+root.appendChild(power);
+
+let booted = false;
+async function powerOn(): Promise<void> {
+  if (booted) return;
+  booted = true;
+  powerBtn.textContent = "INICIANDO…";
+  try {
+    await bootEngine();
+    toast("PRONTO");
+  } catch (err) {
+    toast("FALHA AO INICIAR O ENGINE");
+    console.error("[martt] falha no boot:", err);
+  } finally {
+    power.remove();
+  }
+}
+
+async function bootEngine(): Promise<void> {
+  const info = await engine.start();
+  chipAudio.classList.add("ok");
+  chipAudio.textContent = info.worklet ? "AUDIO · WORKLET" : "AUDIO · ANALYSER";
+  chipLat.textContent = `${info.latency} ms · ${info.sampleRate} Hz`;
+  bridge.notify("engine-ready", { worklet: info.worklet, latency: info.latency });
+
+  busy("CARREGANDO BIBLIOTECA…");
+  await library.load();
+  busy(null);
+
+  // preset inicial: STAGE PIANO (ou o último usado)
+  let initial: PresetData | null = null;
+  try {
+    const raw = localStorage.getItem("martt.current.v1");
+    if (raw) initial = JSON.parse(raw) as PresetData;
+  } catch {
+    initial = null;
+  }
+  if (!initial) initial = FACTORY_PRESETS[0];
+  store.replacePreset(initial);
+  await applyPresetToEngine(initial, true);
+
+  keyboard.setSplitPoint(store.get().preset.splitPoint);
+  keyboard.setRange(store.get().ui.keyboardBase, whiteKeys());
+
+  void midi.init(false);
+  store.notifyNow();
+}
+
+powerBtn.addEventListener("click", () => void powerOn());
+power.addEventListener("click", (ev) => {
+  if (ev.target === power) void powerOn();
+});
+
+window.addEventListener("resize", () => {
+  keyboard.setRange(store.get().ui.keyboardBase, whiteKeys());
+  updateKbdRange();
+});
+
+function updateKbdRange(): void {
+  const state = store.get();
+  const notes = keyboard.activeNotes();
+  const low = state.ui.keyboardBase;
+  const count = whiteKeys();
+  let midi = low;
+  let whites = 0;
+  while (whites < count && midi < 128) {
+    if (![1, 3, 6, 8, 10].includes(midi % 12)) whites++;
+    midi++;
+  }
+  kbdRange.textContent = `${midiToName(low)} – ${midiToName(midi - 1)}${notes.length ? ` · ${notes.map(midiToName).join(" ")}` : ""}`;
+  splitLed.textContent = `SPLIT ${midiToName(state.preset.splitPoint)}`;
+  sustainLed.classList.toggle("on", sustainOn);
+}
+
+/** ------------------------------------------------------------- refresh */
+
+store.subscribe((state) => {
+  for (const [id, b] of tabButtons) b.classList.toggle("on", state.ui.tab === id);
+  for (const [id, panel] of Object.entries(panels)) {
+    const visible = state.ui.tab === (id as TabId);
+    panel.el.classList.toggle("visible", visible);
+    if (visible) panel.refresh(state);
+  }
+  updateKbdRange();
+  const sig = `${state.preset.id}|${state.preset.name}|${state.preset.parts.map((p) => `${p.instrumentId}${p.zone}${p.octave}${p.transpose}`).join(",")}`;
+  if (sig !== lastPresetSignature) {
+    lastPresetSignature = sig;
+  }
+  chipMidi.classList.toggle("ok", midiStatus.available);
+  chipMidi.classList.toggle("bad", !midiStatus.available);
+  chipMidi.textContent = midiStatus.available ? "MIDI" : "MIDI OFF";
+  if (!midiStatus.available && midiStatus.error) chipMidi.title = midiStatus.error;
+});
+
+// MIDI learn visual
+store.subscribe((state) => {
+  const target = state.ui.learnTarget;
+  document.body.classList.toggle("learning", Boolean(target));
+});
+
+/** ---------------------------------------------------------------- loop */
+
+let lastTick = 0;
+function frame(): void {
+  const now = performance.now();
+  if (now - lastTick > 32) {
+    lastTick = now;
+    const state = store.get();
+    const panel = panels[state.ui.tab];
+    panel.tick?.();
+    if (state.ui.tab === "KEYS") {
+      updateKbdRange();
+    }
+  }
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+
+// ponte: comandos vindos do shell nativo
+interface HostCommand {
+  type?: string;
+  name?: string;
+  base64?: string;
+  [key: string]: unknown;
+}
+(window as unknown as { __marttCommand?: (json: string) => void }).__marttCommand = (json: string) => {
+  try {
+    const cmd = JSON.parse(json) as HostCommand;
+    if (cmd.type === "demoSf2" && cmd.base64) {
+      void (async () => {
+        busy("CARREGANDO SF2 DEMO…");
+        try {
+          const result = await library.importSf2(
+            base64ToArrayBuffer(cmd.base64 as string),
+            cmd.name ?? "MARTT-DEMO.sf2",
+            "demo",
+          );
+          store.patchUi({ sf2Tab: "MYSF2" });
+          toast(`SF2 DEMO: ${result.presets.length} PRESETS`);
+        } catch (err) {
+          toast(`ERRO: ${err instanceof Error ? err.message : "sf2"}`);
+        }
+        busy(null);
+        store.notifyNow();
+      })();
+    }
+  } catch {
+    /* ignore */
+  }
+};
+
+bridge.markReady();
+store.notifyNow();
+
+/**
+ * Superfície de diagnóstico/autoteste: usada pelos testes automatizados
+ * (chromium headless) e pelo shell nativo para checar o motor.
+ */
+const runSelfTest = createSelfTest({
+  engine,
+  store,
+  library,
+  info: () => ({
+    worklet: engine.hasWorklet,
+    workletError: meterWorkletError(),
+    latency: engine.latencyMs(),
+    sampleRate: engine.ctx.sampleRate,
+    platform: bridge.platform,
+  }),
+  assign: (part, instrumentId) => assignInstrumentToPart(part, instrumentId),
+  routeNoteOn: (midi, velocity) => routeNoteOn(midi, velocity),
+  routeNoteOff: (midi) => routeNoteOff(midi),
+  injectMidi: (bytes) => {
+    const decoded = decodeMidiMessage(bytes, performance.now());
+    if (decoded) handleMidiEvent(decoded, "selftest");
+  },
+  loadPreset: (id) => loadPreset(id),
+  importSf2Base64: async (base64, name) => {
+    const bytes = base64ToArrayBuffer(base64);
+    const result = await library.importSf2(bytes, name, "demo");
+    store.notifyNow();
+    return { presets: result.presets.length, instruments: result.bank.instruments.length };
+  },
+  setZone,
+  setSplit: (midi) => {
+    store.update((d) => void (d.preset.splitPoint = midi));
+    keyboard.setSplitPoint(midi);
+  },
+  setFader: (id, db) => panelDeps.actions.setFader(id, db),
+  setEq: (patch) => panelDeps.actions.setEq(patch),
+  setComp: (patch) => panelDeps.actions.setComp(patch),
+  setReverb: (patch) => panelDeps.actions.setReverb(patch),
+  setDelay: (patch) => panelDeps.actions.setDelay(patch),
+  setChorus: (patch) => panelDeps.actions.setChorus(patch),
+  setGlide: (patch) => panelDeps.actions.setGlide(patch),
+  panic: () => engine.panic(),
+  exportPresetText: () => exportPreset(currentPreset()),
+  importPresetText: (text) => importPreset(text),
+  listUserPresets: () => listUserPresets(),
+});
+
+(window as unknown as { __MARTT__?: Record<string, unknown> }).__MARTT__ = {
+  version: "1.0.0",
+  engine,
+  store,
+  library,
+  bridge,
+  selfTest: (): Promise<SelfTestReport> => runSelfTest(),
+};

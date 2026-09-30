@@ -65,3 +65,6 @@ Thumbs.db
 
 # Webdev artifacts (checkpoint zips, migrations, etc.)
 .webdev/
+
+# artefatos de verificação (gerados por engine/tools/verify.mjs)
+tests/artifacts/
