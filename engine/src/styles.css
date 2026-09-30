@@ -208,49 +208,9 @@ body {
 }
 .accent-outline { color: var(--accent); border-color: var(--accent-dim); }
 
-.shortcutbar {
-  display: flex;
-  align-items: center;
-  gap: 5px;
-  min-height: 38px;
-  padding: 5px 8px;
-  overflow-x: auto;
-  border-bottom: 1px solid var(--line);
-  background: #0a0e0c;
-  scrollbar-width: none;
-}
-.shortcutbar::-webkit-scrollbar { display: none; }
-.shortcut-label {
-  flex: 0 0 auto;
-  color: var(--accent-dim);
-  font-family: var(--mono);
-  font-size: 9px;
-  letter-spacing: .12em;
-}
-.shortcut {
-  flex: 0 0 auto;
-  min-height: 28px;
-  padding: 5px 9px;
-  border: 1px solid var(--line);
-  border-radius: 6px;
-  background: #111714;
-  color: var(--muted);
-  font-family: var(--mono);
-  font-size: 9px;
-  letter-spacing: .06em;
-}
-.shortcut.on,
-.shortcut:active { color: #06170d; background: var(--accent); border-color: var(--accent); }
-.shortcut.preset-shortcut { border-color: #31573a; }
-.shortcut.fx-shortcut { border-color: #786329; }
-.shortcut.save-shortcut { color: var(--accent); border-color: var(--accent-dim); }
-
-/* Em landscape a rail substitui a fileira duplicada de abas. */
+/* Em landscape a navegação normal continua disponível e legível. */
 @media (orientation: landscape) {
-  .tabbar { display: none; }
-  .shortcutbar { min-height: 40px; }
-  .shortcut-label { margin-right: 4px; }
-  .shortcut { min-width: 58px; }
+  .tabbar { display: flex; }
 }
 
 /* --------------------------------------------------------------- workspace */
