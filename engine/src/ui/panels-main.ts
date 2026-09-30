@@ -40,6 +40,10 @@ export interface PanelActions {
   startNoteDetection(): void;
   stopNoteDetection(): void;
   setTab(tab: TabId): void;
+  savePreset(): void;
+  overwritePreset(): void;
+  savePresetAs(): void;
+  editActiveTimbre(): void;
   sustainOn(): boolean;
   haptic(kind: "light" | "medium" | "heavy"): void;
 }
@@ -127,6 +131,14 @@ export function buildKeysPanel(deps: PanelDeps): Panel {
   displayBottom.appendChild(statusText);
   display.appendChild(displayTop);
   display.appendChild(displayBottom);
+  // Barra de palco: salvar e editar sem sair da tela de performance.
+  const setActions = h("div", "set-actions");
+  setActions.appendChild(h("span", "set-label", "SET / BANCO"));
+  setActions.appendChild(toggleButton("SAVE", () => deps.actions.savePreset(), "primary"));
+  setActions.appendChild(toggleButton("OVERWRITE", () => deps.actions.overwritePreset(), "accent-outline"));
+  setActions.appendChild(toggleButton("SAVE AS", () => deps.actions.savePresetAs()));
+  setActions.appendChild(toggleButton("EDIT TIMBRE", () => deps.actions.editActiveTimbre(), "edit-timbre"));
+  display.appendChild(setActions);
 
   const meterRow = h("div", "keys-meters");
   const masterMeter = createMeter(() => deps.getMasterPeak(), {
@@ -149,6 +161,22 @@ export function buildKeysPanel(deps: PanelDeps): Panel {
     btn.appendChild(name);
     btn.appendChild(inst);
     btn.addEventListener("click", () => deps.actions.setActivePart(id));
+    let holdTimer: number | null = null;
+    const cancelHold = (): void => {
+      if (holdTimer !== null) window.clearTimeout(holdTimer);
+      holdTimer = null;
+    };
+    btn.addEventListener("pointerdown", () => {
+      holdTimer = window.setTimeout(() => {
+        holdTimer = null;
+        deps.actions.setActivePart(id);
+        deps.actions.editActiveTimbre();
+        deps.actions.haptic("medium");
+      }, 560);
+    });
+    btn.addEventListener("pointerup", cancelHold);
+    btn.addEventListener("pointercancel", cancelHold);
+    btn.addEventListener("pointerleave", cancelHold);
     partGrid.appendChild(btn);
     partButtons.set(id, btn);
   }

@@ -809,6 +809,13 @@ const panelDeps: PanelDeps = {
     setTab(tab) {
       store.patchUi({ tab });
     },
+    savePreset,
+    overwritePreset,
+    savePresetAs,
+    editActiveTimbre() {
+      // mantém a parte selecionada e abre diretamente o browser de timbres
+      store.patchUi({ tab: "SOUND", status: `EDITANDO ${store.get().ui.activePart}` });
+    },
     sustainOn() {
       return sustainOn;
     },

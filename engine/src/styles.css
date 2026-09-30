@@ -372,6 +372,35 @@ body {
   color: var(--accent-dim);
 }
 
+.set-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-top: 9px;
+  padding-top: 8px;
+  border-top: 1px solid rgba(124, 255, 155, .18);
+}
+
+.set-label {
+  margin-right: auto;
+  color: var(--accent-dim);
+  font-family: var(--mono);
+  font-size: 9px;
+  letter-spacing: .1em;
+}
+
+.set-actions .btn {
+  min-height: 34px;
+  padding: 7px 9px;
+  font-size: 9px;
+}
+
+.edit-timbre {
+  color: var(--display);
+  border-color: rgba(184, 255, 208, .5);
+}
+
 .display-preset {
   font-family: var(--mono);
   font-size: 13px;
