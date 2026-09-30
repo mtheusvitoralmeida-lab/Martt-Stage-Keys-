@@ -245,6 +245,14 @@ body {
 .shortcut.fx-shortcut { border-color: #786329; }
 .shortcut.save-shortcut { color: var(--accent); border-color: var(--accent-dim); }
 
+/* Em landscape a rail substitui a fileira duplicada de abas. */
+@media (orientation: landscape) {
+  .tabbar { display: none; }
+  .shortcutbar { min-height: 40px; }
+  .shortcut-label { margin-right: 4px; }
+  .shortcut { min-width: 58px; }
+}
+
 /* --------------------------------------------------------------- workspace */
 
 .workspace {

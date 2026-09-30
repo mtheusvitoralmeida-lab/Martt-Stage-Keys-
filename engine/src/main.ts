@@ -959,9 +959,9 @@ for (const t of TAB_LABELS) {
   tabButtons.set(t.id, b);
 }
 
-// Atalhos horizontais de palco: navegação e ajustes frequentes ficam sempre a um toque.
+// Atalhos horizontais de palco: poucos botões, muitas ações rápidas por teclado.
 const shortcutbar = h("nav", "shortcutbar");
-shortcutbar.appendChild(h("span", "shortcut-label", "SHORTCUTS"));
+shortcutbar.appendChild(h("span", "shortcut-label", "MARTT · LIVE"));
 const shortcut = (label: string, onClick: () => void, cls = ""): HTMLButtonElement => {
   const b = h("button", `shortcut ${cls}`.trim(), label);
   b.type = "button";
@@ -970,29 +970,38 @@ const shortcut = (label: string, onClick: () => void, cls = ""): HTMLButtonEleme
   return b;
 };
 const shortcutTabs = new Map<TabId, HTMLButtonElement>();
-for (const t of ["KEYS", "MIXER", "FX", "SOUND", "PRESET"] as TabId[]) {
-  shortcutTabs.set(t, shortcut(t, () => store.patchUi({ tab: t }), "nav-shortcut"));
+for (const [key, t, label] of [
+  ["1", "KEYS", "KEYS"],
+  ["M", "MIXER", "MIX"],
+  ["F", "FX", "FX"],
+  ["S", "SOUND", "SOUND"],
+] as [string, TabId, string][]) {
+  shortcutTabs.set(t, shortcut(`${key} · ${label}`, () => store.patchUi({ tab: t }), "nav-shortcut"));
 }
 const shortcutPresetButtons = FACTORY_PRESETS.slice(0, 4).map((p) =>
-  shortcut(p.name, () => loadPreset(p.id), "preset-shortcut"),
+  shortcut(`${String.fromCharCode(65 + FACTORY_PRESETS.indexOf(p))} · ${p.name}`, () => loadPreset(p.id), "preset-shortcut"),
 );
-const revShortcut = shortcut("REVERB", () => {
-  const on = !store.get().preset.reverb.on;
-  store.patchUi({ tab: "FX" });
-  panelDeps.actions.setReverb({ on });
-}, "fx-shortcut");
-const delayShortcut = shortcut("DELAY", () => {
-  const on = !store.get().preset.delay.on;
-  store.patchUi({ tab: "FX" });
-  panelDeps.actions.setDelay({ on });
-}, "fx-shortcut");
-const chorusShortcut = shortcut("CHORUS", () => {
-  const on = !store.get().preset.chorus.on;
-  store.patchUi({ tab: "FX" });
-  panelDeps.actions.setChorus({ on });
-}, "fx-shortcut");
-const saveShortcut = shortcut("SAVE", () => panelDeps.actions.savePreset(), "save-shortcut");
-const overwriteShortcut = shortcut("OVERWRITE", () => panelDeps.actions.overwritePreset(), "save-shortcut");
+const saveShortcut = shortcut("CTRL+S · SAVE", () => panelDeps.actions.overwritePreset(), "save-shortcut");
+
+window.addEventListener("keydown", (ev) => {
+  if (ev.target instanceof HTMLInputElement || ev.target instanceof HTMLTextAreaElement) return;
+  const key = ev.key.toLowerCase();
+  if (ev.ctrlKey || ev.metaKey) {
+    if (key === "s") {
+      ev.preventDefault();
+      panelDeps.actions.overwritePreset();
+    }
+    return;
+  }
+  if (key === "a") loadPreset(FACTORY_PRESETS[0]?.id ?? "");
+  else if (key === "b") loadPreset(FACTORY_PRESETS[1]?.id ?? "");
+  else if (key === "c") loadPreset(FACTORY_PRESETS[2]?.id ?? "");
+  else if (key === "d") loadPreset(FACTORY_PRESETS[3]?.id ?? "");
+  else if (key === "m") store.patchUi({ tab: "MIXER" });
+  else if (key === "f") store.patchUi({ tab: "FX" });
+  else if (key === "s") store.patchUi({ tab: "SOUND" });
+  else if (key === "p") store.patchUi({ tab: "PRESET" });
+});
 
 const workspace = h("main", "workspace");
 
@@ -1175,9 +1184,6 @@ store.subscribe((state) => {
   for (const [id, b] of tabButtons) b.classList.toggle("on", state.ui.tab === id);
   for (const [id, b] of shortcutTabs) b.classList.toggle("on", state.ui.tab === id);
   shortcutPresetButtons.forEach((b, i) => b.classList.toggle("on", state.preset.id === FACTORY_PRESETS[i]?.id));
-  revShortcut.classList.toggle("on", state.preset.reverb.on);
-  delayShortcut.classList.toggle("on", state.preset.delay.on);
-  chorusShortcut.classList.toggle("on", state.preset.chorus.on);
   for (const [id, panel] of Object.entries(panels)) {
     const visible = state.ui.tab === (id as TabId);
     panel.el.classList.toggle("visible", visible);
