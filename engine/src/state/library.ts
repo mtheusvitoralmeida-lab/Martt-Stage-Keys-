@@ -52,6 +52,8 @@ export interface Sf2ImportResult {
   bank: Sf2BankInfo;
   items: LibraryItem[];
   presets: Sf2PresetInfo[];
+  /** false quando o binário não pôde ser gravado no armazenamento local */
+  persisted: boolean;
 }
 
 export type ProgressFn = (message: string) => void;
@@ -213,7 +215,9 @@ export class Library {
   ): Promise<Sf2ImportResult> {
     const doc = parseSf2(bytes);
     const id = `sf2-${Date.now().toString(36)}-${Math.floor(Math.random() * 1e4).toString(36)}`;
-    await idbPut(`sf2:${id}`, bytes);
+    // o binário é gravado no IndexedDB; se isso falhar o banco ainda toca nesta
+    // sessão, mas não sobrevive a um recarregamento — o chamador é avisado.
+    const persisted = await idbPut(`sf2:${id}`, bytes);
     this.docs.set(id, doc);
 
     const infos = presetInfoList(doc);
@@ -227,6 +231,7 @@ export class Library {
       instruments: [...new Set(doc.instruments.map((i) => i.name))],
       importedAt: Date.now(),
       demo: source === "demo",
+      persisted,
     };
 
     const items: LibraryItem[] = infos.map((p, index) => ({
@@ -248,7 +253,39 @@ export class Library {
     this.banks = [bank, ...this.banks.filter((b) => b.id !== id)];
     this.items = [...this.items, ...items];
     this.persist();
-    return { bank, items, presets: infos };
+    return { bank, items, presets: infos, persisted };
+  }
+
+  /** Espelho serializado da biblioteca para o shell nativo. */
+  mirror(): string {
+    return JSON.stringify({
+      version: 1,
+      items: this.items.filter((i) => i.source === "sf2" || i.favorite),
+      banks: this.banks,
+    } satisfies LibraryPersist);
+  }
+
+  /** Mescla metadados vindos do espelho nativo quando o armazenamento está vazio. */
+  restoreMirror(json: string): number {
+    let parsed: LibraryPersist;
+    try {
+      parsed = JSON.parse(json) as LibraryPersist;
+    } catch {
+      return 0;
+    }
+    if (!parsed || !Array.isArray(parsed.items)) return 0;
+    const knownBanks = new Set(this.banks.map((b) => b.id));
+    const restored = parsed.banks.filter((b) => !knownBanks.has(b.id));
+    if (restored.length === 0) return 0;
+    const restoredIds = new Set(restored.map((b) => b.id));
+    this.banks = [...this.banks, ...restored];
+    const knownItems = new Set(this.items.map((i) => i.id));
+    const items = parsed.items.filter(
+      (i) => i.sf2Id && restoredIds.has(i.sf2Id) && !knownItems.has(i.id),
+    );
+    this.items = [...this.items, ...items];
+    this.persist();
+    return restored.length;
   }
 
   // ------------------------------------------------------------------ exclusão

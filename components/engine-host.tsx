@@ -9,13 +9,18 @@
  */
 
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ActivityIndicator, Platform, StyleSheet, Text, View } from "react-native";
+import { ActivityIndicator, StyleSheet, Text, View } from "react-native";
 import { WebView, type WebViewMessageEvent } from "react-native-webview";
 
 import { ENGINE_HTML } from "@/lib/engine/engine-html";
 import { handleHostRequest, type HostRequest } from "@/lib/native/host";
 
-const BASE_URL = Platform.OS === "android" ? "file:///android_asset/" : "https://localhost/";
+/**
+ * A base precisa ser uma origem segura e com armazenamento disponível:
+ * `https://localhost` dá contexto seguro (AudioWorklet, microfone) e mantém
+ * localStorage/IndexedDB funcionando no WebView das duas plataformas.
+ */
+const BASE_URL = "https://localhost/";
 
 interface EngineWebViewProps {
   webRef: React.RefObject<WebView | null>;

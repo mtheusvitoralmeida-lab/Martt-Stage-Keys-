@@ -56,6 +56,8 @@ export interface PanelDeps {
   getMasterPeak(): [number, number];
   getGainReduction(): number;
   getInstrumentName(part: PartId): string;
+  /** valores reais de performance usados pelos leitores da aba KEYS */
+  getPerformance(): { keyboardBase: number; octave: number; transpose: number };
 }
 
 function section(title: string, extra?: HTMLElement): HTMLElement {
@@ -65,6 +67,11 @@ function section(title: string, extra?: HTMLElement): HTMLElement {
   if (extra) head.appendChild(extra);
   el.appendChild(head);
   return el;
+}
+
+/** Mostra o valor com sinal explícito (0 → "0", 2 → "+2", -1 → "-1"). */
+function signed(value: number): string {
+  return value > 0 ? `+${value}` : String(value);
 }
 
 function toggleButton(
@@ -152,19 +159,19 @@ export function buildKeysPanel(deps: PanelDeps): Panel {
   const perfGrid = h("div", "control-grid");
   const kbOct = stepper(
     "TECLADO",
-    () => midiToName(0),
+    () => midiToName(deps.getPerformance().keyboardBase),
     () => deps.actions.shiftKeyboardOctave(-1),
     () => deps.actions.shiftKeyboardOctave(1),
   );
   const partOct = stepper(
     "OITAVA PARTE",
-    () => "0",
+    () => signed(deps.getPerformance().octave),
     () => deps.actions.shiftPartOctave(-1),
     () => deps.actions.shiftPartOctave(1),
   );
   const partTrans = stepper(
     "TRANSP",
-    () => "0",
+    () => signed(deps.getPerformance().transpose),
     () => deps.actions.shiftPartTranspose(-1),
     () => deps.actions.shiftPartTranspose(1),
   );

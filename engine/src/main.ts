@@ -24,6 +24,8 @@ import {
   findPreset,
   importPreset,
   listUserPresets,
+  presetsMirror,
+  restorePresetsMirror,
   saveUserPreset,
 } from "./state/presets";
 import { Store, type TabId } from "./state/store";
@@ -111,7 +113,12 @@ function busy(message: string | null): void {
 }
 
 function currentPreset(): PresetData {
-  return store.get().preset;
+  const state = store.get();
+  // MASTER e retorno de FX fazem parte do preset (volume real do instrumento)
+  return {
+    ...state.preset,
+    master: { volumeDb: state.master.volumeDb, fxDb: state.master.fxDb },
+  };
 }
 
 function persistCurrent(): void {
@@ -130,14 +137,27 @@ function schedulePersist(): void {
     persistTimer = null;
     persistCurrent();
     void bridge.mirrorSave("martt.current.v1", JSON.stringify(currentPreset()));
+    // espelho no shell nativo: presets e biblioteca sobrevivem à limpeza do WebView
+    void bridge.mirrorSave("martt.presets.v1", presetsMirror());
+    void bridge.mirrorSave("martt.library.v1", library.mirror());
   }, 700) as unknown as number;
 }
 
 /** Aplica todo o estado de um preset ao motor de áudio. */
 async function applyPresetToEngine(preset: PresetData, loadInstruments = true): Promise<void> {
   const state = store.get();
-  engine.setMasterVolume(state.master.volumeDb);
-  engine.setFxReturn(state.master.fxDb);
+  let masterVolume = state.master.volumeDb;
+  let masterFx = state.master.fxDb;
+  if (preset.master) {
+    masterVolume = preset.master.volumeDb ?? masterVolume;
+    masterFx = preset.master.fxDb ?? masterFx;
+    store.update((draft) => {
+      draft.master.volumeDb = masterVolume;
+      draft.master.fxDb = masterFx;
+    });
+  }
+  engine.setMasterVolume(masterVolume);
+  engine.setFxReturn(masterFx);
   engine.setGlide(preset.glide.on, preset.glide.time);
   engine.effects.setEq(preset.eq);
   engine.effects.setComp(preset.comp);
@@ -251,6 +271,10 @@ function handleMidiEvent(ev: MidiEvent, device: string): void {
       break;
     case "chan-aft":
       engine.applyAftertouch(ev.data1 / 127);
+      break;
+    case "poly-aft":
+      // pressão polifônica: atua apenas nas vozes daquela nota
+      engine.applyPolyAftertouch(ev.data1, ev.data2 / 127);
       break;
     case "cc":
       handleCc(ev.data1, ev.data2);
@@ -467,6 +491,8 @@ function duplicatePreset(id: string): void {
   copy.updatedAt = Date.now();
   saveUserPreset(copy);
   store.replacePreset(copy);
+  // o preset duplicado passa a ser o ativo: motor e UI precisam ficar iguais
+  void applyPresetToEngine(copy, true).then(() => schedulePersist());
   toast(`DUPLICADO: ${copy.name}`);
 }
 
@@ -536,6 +562,11 @@ async function importSf2(): Promise<void> {
     toast(
       `${result.presets.length} PRESETS · ${result.bank.instruments.length} INSTRUMENTOS · ${(result.bank.byteLength / 1048576).toFixed(1)} MB`,
     );
+    if (!result.persisted) {
+      // honestidade: sem armazenamento local o banco vale só nesta sessão
+      toast("AVISO: BINÁRIO NÃO GRAVADO — BANCO VÁLIDO APENAS NESTA SESSÃO");
+    }
+    void bridge.mirrorSave("martt.library.v1", library.mirror());
   } catch (err) {
     busy(null);
     toast(`SF2 INVÁLIDO: ${err instanceof Error ? err.message : "erro"}`);
@@ -785,6 +816,15 @@ const panelDeps: PanelDeps = {
     if (!p?.instrumentId) return "sem som";
     return library.get(p.instrumentId)?.name ?? "—";
   },
+  getPerformance: () => {
+    const state = store.get();
+    const active = state.preset.parts.find((x) => x.id === state.ui.activePart);
+    return {
+      keyboardBase: state.ui.keyboardBase,
+      octave: active?.octave ?? 0,
+      transpose: active?.transpose ?? 0,
+    };
+  },
 };
 
 const libDeps: LibPanelDeps = {
@@ -1006,6 +1046,17 @@ async function bootEngine(): Promise<void> {
 
   busy("CARREGANDO BIBLIOTECA…");
   await library.load();
+  // o WebView pode ter perdido o armazenamento: recupera do espelho nativo
+  if (bridge.isNative) {
+    if (listUserPresets().length === 0) {
+      const mirrored = await bridge.mirrorLoad("martt.presets.v1");
+      if (mirrored) restorePresetsMirror(mirrored);
+    }
+    if (library.banks.length === 0) {
+      const mirrored = await bridge.mirrorLoad("martt.library.v1");
+      if (mirrored) library.restoreMirror(mirrored);
+    }
+  }
   busy(null);
 
   // preset inicial: STAGE PIANO (ou o último usado)
@@ -1015,6 +1066,16 @@ async function bootEngine(): Promise<void> {
     if (raw) initial = JSON.parse(raw) as PresetData;
   } catch {
     initial = null;
+  }
+  if (!initial && bridge.isNative) {
+    const mirrored = await bridge.mirrorLoad("martt.current.v1");
+    if (mirrored) {
+      try {
+        initial = JSON.parse(mirrored) as PresetData;
+      } catch {
+        initial = null;
+      }
+    }
   }
   if (!initial) initial = FACTORY_PRESETS[0];
   store.replacePreset(initial);

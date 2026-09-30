@@ -130,6 +130,8 @@ export interface Sf2BankInfo {
   instruments: string[];
   importedAt: number;
   demo?: boolean;
+  /** false quando o binário do banco não pôde ser gravado localmente */
+  persisted?: boolean;
 }
 
 export interface Sf2PresetInfo {
@@ -237,6 +239,8 @@ export interface PresetData {
   chorus: ChorusState;
   glide: GlideState;
   midi: MidiState;
+  /** níveis do MASTER e do retorno de FX salvos junto do preset */
+  master?: MasterState;
 }
 
 export interface MasterState {

@@ -154,27 +154,32 @@ export class HostBridge {
       input.accept = accept;
       input.style.position = "fixed";
       input.style.left = "-10000px";
+      let done = false;
+      const finish = (value: PickedFile | null): void => {
+        if (done) return;
+        done = true;
+        window.removeEventListener("focus", onFocus);
+        setTimeout(() => input.remove(), 0);
+        resolve(value);
+      };
+      // navegadores sem evento `cancel` avisam o cancelamento devolvendo o foco
+      // à janela; sem esse caminho a promise de seleção ficaria pendente
+      const onFocus = (): void => {
+        setTimeout(() => {
+          if (!input.files || input.files.length === 0) finish(null);
+        }, 1200);
+      };
+      input.addEventListener("cancel", () => finish(null));
+      window.addEventListener("focus", onFocus);
       document.body.appendChild(input);
       input.onchange = () => {
         const file = input.files?.[0];
-        if (!file) {
-          cleanup();
-          resolve(null);
-          return;
-        }
+        if (!file) return finish(null);
         const reader = new FileReader();
-        reader.onload = () => {
-          cleanup();
-          resolve({ name: file.name, bytes: reader.result as ArrayBuffer });
-        };
-        reader.onerror = () => {
-          cleanup();
-          resolve(null);
-        };
+        reader.onload = () =>
+          finish({ name: file.name, bytes: reader.result as ArrayBuffer });
+        reader.onerror = () => finish(null);
         reader.readAsArrayBuffer(file);
-      };
-      const cleanup = (): void => {
-        setTimeout(() => input.remove(), 0);
       };
       input.click();
     });

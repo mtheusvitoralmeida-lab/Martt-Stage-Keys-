@@ -58,6 +58,17 @@ export interface Panel {
   refresh(state: AppState): void;
 }
 
+/** Horário real da mensagem MIDI (mm:ss.mmm). */
+function formatClock(timestamp: number): string {
+  const total = Math.max(0, timestamp);
+  const minutes = Math.floor(total / 60000);
+  const seconds = Math.floor((total % 60000) / 1000);
+  const millis = Math.floor(total % 1000);
+  return `${String(minutes).padStart(2, "0")}:${String(seconds).padStart(2, "0")}.${String(
+    millis,
+  ).padStart(3, "0")}`;
+}
+
 function section(title: string): HTMLElement {
   const el = h("div", "section");
   const head = h("div", "section-head");
@@ -404,7 +415,7 @@ export function buildMidiPanel(deps: LibPanelDeps): Panel {
         }
         for (const entry of log.slice(-60).reverse()) {
           const line = h("div", "monitor-line");
-          line.appendChild(h("span", "monitor-time", entry.text.split(" ")[0] ?? ""));
+          line.appendChild(h("span", "monitor-time", formatClock(entry.timestamp)));
           const body = h("span", "monitor-body", formatMidiEvent(entry));
           if (entry.type === "noteon") body.classList.add("on");
           if (entry.type === "noteoff") body.classList.add("off");

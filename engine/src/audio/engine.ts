@@ -69,6 +69,7 @@ export class MarttEngine {
   private masterAnalyser: AnalyserNode;
   private meterNode: AudioWorkletNode | null = null;
   private autoResumeArmed = false;
+  private pendingPolyPressure = new Map<number, number>();
   private fallbackLimiter: DynamicsCompressorNode | null = null;
   private bufferCache = new WeakMap<PcmBuffer, AudioBuffer>();
   private meterFrame: MeterFrame = { peak: [0, 0], rms: [0, 0], gr: 1 };
@@ -533,6 +534,33 @@ export class MarttEngine {
         }
       }
     }
+  }
+
+  /** Aftertouch polifônico: aplica pressão apenas nas vozes daquela nota. */
+  applyPolyAftertouch(note: number, pressure: number): void {
+    const p = Math.max(0, Math.min(1, pressure));
+    const now = this.ctx.currentTime;
+    let applied = false;
+    for (const part of this.parts.values()) {
+      for (const v of part.voices) {
+        if (v.releaseAt !== null || v.midi !== note) continue;
+        const target = Math.max(200, Math.min(20000, v.zone.filterFc * (1 + p * 1.8)));
+        try {
+          v.filter.frequency.setTargetAtTime(target, now, 0.03);
+          applied = true;
+        } catch {
+          /* ignore */
+        }
+      }
+    }
+    // sem voz ativa para a nota: guarda a pressão para as próximas notas
+    if (!applied) this.pendingPolyPressure.set(note, p);
+    else this.pendingPolyPressure.set(note, p);
+  }
+
+  /** Pressão polifônica guardada para uma nota (usada ao criar a voz). */
+  polyPressureFor(note: number): number | null {
+    return this.pendingPolyPressure.get(note) ?? null;
   }
 
   // ------------------------------------------------------------------ medição

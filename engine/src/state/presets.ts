@@ -202,6 +202,10 @@ export function normalizePreset(input: PresetInput): PresetData {
       ),
     },
     favorite: Boolean(input.favorite),
+    master: {
+      volumeDb: Number.isFinite(input.master?.volumeDb) ? Number(input.master?.volumeDb) : -8,
+      fxDb: Number.isFinite(input.master?.fxDb) ? Number(input.master?.fxDb) : -3,
+    },
     createdAt: input.createdAt ?? Date.now(),
     updatedAt: input.updatedAt ?? Date.now(),
     factory: false,
@@ -214,6 +218,34 @@ function clampInt(v: number, lo: number, hi: number): number {
 
 export function listUserPresets(): PresetData[] {
   return readStore().user;
+}
+
+/**
+ * Espelho serializado dos presets do usuário, usado pelo shell nativo
+ * (AsyncStorage) quando o armazenamento do WebView é limpo.
+ */
+export function presetsMirror(): string {
+  return JSON.stringify({ version: 1, user: listUserPresets() });
+}
+
+/** Restaura presets vindos do espelho nativo quando o armazenamento está vazio. */
+export function restorePresetsMirror(json: string): number {
+  let parsed: StoredPresets;
+  try {
+    parsed = JSON.parse(json) as StoredPresets;
+  } catch {
+    return 0;
+  }
+  if (!parsed || !Array.isArray(parsed.user)) return 0;
+  const existing = new Set(listUserPresets().map((p) => p.id));
+  let restored = 0;
+  for (const raw of parsed.user) {
+    const preset = normalizePreset(raw);
+    if (existing.has(preset.id)) continue;
+    saveUserPreset(preset);
+    restored++;
+  }
+  return restored;
 }
 
 export function saveUserPreset(p: PresetData): boolean {

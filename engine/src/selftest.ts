@@ -241,10 +241,17 @@ export function createSelfTest(deps: SelfTestDeps) {
 
     await check("factory.sons", async () => {
       const results: string[] = [];
+      // todos os timbres de fábrica exigidos pelo app precisam render áudio real
       for (const id of [
         "factory.grand-piano",
+        "factory.soft-piano",
+        "factory.classic-rhodes",
         "factory.warm-rhodes",
         "factory.string-ensemble",
+        "factory.warm-pad",
+        "factory.analog-synth",
+        "factory.soft-lead",
+        "factory.glide-lead",
         "factory.digital-bell",
         "factory.synth-bass",
       ]) {
