@@ -65,8 +65,8 @@ const config: ExpoConfig = {
   slug: env.appSlug,
   version: "1.0.0",
   extra: publicRuntime,
-  // retrato é o modo principal, mas o app também funciona em landscape
-  orientation: "default",
+  // workstation de palco prioriza o uso horizontal para mixer, efeitos e teclado
+  orientation: "landscape",
   icon: "./assets/images/icon.png",
   scheme: env.scheme,
   userInterfaceStyle: "dark",

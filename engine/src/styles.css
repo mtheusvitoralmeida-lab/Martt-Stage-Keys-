@@ -208,6 +208,43 @@ body {
 }
 .accent-outline { color: var(--accent); border-color: var(--accent-dim); }
 
+.shortcutbar {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 38px;
+  padding: 5px 8px;
+  overflow-x: auto;
+  border-bottom: 1px solid var(--line);
+  background: #0a0e0c;
+  scrollbar-width: none;
+}
+.shortcutbar::-webkit-scrollbar { display: none; }
+.shortcut-label {
+  flex: 0 0 auto;
+  color: var(--accent-dim);
+  font-family: var(--mono);
+  font-size: 9px;
+  letter-spacing: .12em;
+}
+.shortcut {
+  flex: 0 0 auto;
+  min-height: 28px;
+  padding: 5px 9px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: #111714;
+  color: var(--muted);
+  font-family: var(--mono);
+  font-size: 9px;
+  letter-spacing: .06em;
+}
+.shortcut.on,
+.shortcut:active { color: #06170d; background: var(--accent); border-color: var(--accent); }
+.shortcut.preset-shortcut { border-color: #31573a; }
+.shortcut.fx-shortcut { border-color: #786329; }
+.shortcut.save-shortcut { color: var(--accent); border-color: var(--accent-dim); }
+
 /* --------------------------------------------------------------- workspace */
 
 .workspace {
@@ -217,6 +254,16 @@ body {
   overflow-x: hidden;
   padding: 10px 10px 14px;
   -webkit-overflow-scrolling: touch;
+}
+
+@media (orientation: landscape) and (max-height: 600px) {
+  .topbar { padding: 5px 10px 4px; }
+  .tabbar { padding: 4px 8px; }
+  .shortcutbar { min-height: 34px; padding: 3px 8px; }
+  .workspace { padding: 6px 8px 8px; }
+  .keyboard-footer { min-height: 142px; }
+  .kbd-toolbar { min-height: 30px; padding: 3px 6px; }
+  .panel { gap: 7px; }
 }
 
 .panel {

@@ -959,6 +959,41 @@ for (const t of TAB_LABELS) {
   tabButtons.set(t.id, b);
 }
 
+// Atalhos horizontais de palco: navegação e ajustes frequentes ficam sempre a um toque.
+const shortcutbar = h("nav", "shortcutbar");
+shortcutbar.appendChild(h("span", "shortcut-label", "SHORTCUTS"));
+const shortcut = (label: string, onClick: () => void, cls = ""): HTMLButtonElement => {
+  const b = h("button", `shortcut ${cls}`.trim(), label);
+  b.type = "button";
+  b.addEventListener("click", onClick);
+  shortcutbar.appendChild(b);
+  return b;
+};
+const shortcutTabs = new Map<TabId, HTMLButtonElement>();
+for (const t of ["KEYS", "MIXER", "FX", "SOUND", "PRESET"] as TabId[]) {
+  shortcutTabs.set(t, shortcut(t, () => store.patchUi({ tab: t }), "nav-shortcut"));
+}
+const shortcutPresetButtons = FACTORY_PRESETS.slice(0, 4).map((p) =>
+  shortcut(p.name, () => loadPreset(p.id), "preset-shortcut"),
+);
+const revShortcut = shortcut("REVERB", () => {
+  const on = !store.get().preset.reverb.on;
+  store.patchUi({ tab: "FX" });
+  panelDeps.actions.setReverb({ on });
+}, "fx-shortcut");
+const delayShortcut = shortcut("DELAY", () => {
+  const on = !store.get().preset.delay.on;
+  store.patchUi({ tab: "FX" });
+  panelDeps.actions.setDelay({ on });
+}, "fx-shortcut");
+const chorusShortcut = shortcut("CHORUS", () => {
+  const on = !store.get().preset.chorus.on;
+  store.patchUi({ tab: "FX" });
+  panelDeps.actions.setChorus({ on });
+}, "fx-shortcut");
+const saveShortcut = shortcut("SAVE", () => panelDeps.actions.savePreset(), "save-shortcut");
+const overwriteShortcut = shortcut("OVERWRITE", () => panelDeps.actions.overwritePreset(), "save-shortcut");
+
 const workspace = h("main", "workspace");
 
 const panels: Record<TabId, Panel> = {
@@ -1020,6 +1055,7 @@ keyboardFooter.appendChild(keyboard.el);
 
 app.appendChild(topbar);
 app.appendChild(tabbar);
+app.appendChild(shortcutbar);
 app.appendChild(workspace);
 app.appendChild(keyboardFooter);
 root.appendChild(app);
@@ -1137,6 +1173,11 @@ function updateKbdRange(): void {
 
 store.subscribe((state) => {
   for (const [id, b] of tabButtons) b.classList.toggle("on", state.ui.tab === id);
+  for (const [id, b] of shortcutTabs) b.classList.toggle("on", state.ui.tab === id);
+  shortcutPresetButtons.forEach((b, i) => b.classList.toggle("on", state.preset.id === FACTORY_PRESETS[i]?.id));
+  revShortcut.classList.toggle("on", state.preset.reverb.on);
+  delayShortcut.classList.toggle("on", state.preset.delay.on);
+  chorusShortcut.classList.toggle("on", state.preset.chorus.on);
   for (const [id, panel] of Object.entries(panels)) {
     const visible = state.ui.tab === (id as TabId);
     panel.el.classList.toggle("visible", visible);
