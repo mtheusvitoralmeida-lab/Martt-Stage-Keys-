@@ -1922,3 +1922,17 @@ body.learning .btn {
   .controller-icon { min-height: 21px; font-size: 20px; }
   .controller-label { font-size: 7px; }
 }
+
+/* Nomes dos controladores sempre horizontais abaixo dos ícones */
+.pitch-controller > .controller-label,
+.modulation-controller .modulation-head .controller-label {
+  writing-mode: horizontal-tb;
+  text-orientation: mixed;
+  transform: none;
+  display: block;
+  width: 100%;
+  white-space: nowrap;
+  overflow: visible;
+  text-align: center;
+  letter-spacing: .04em;
+}
