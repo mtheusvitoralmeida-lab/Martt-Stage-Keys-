@@ -1936,3 +1936,26 @@ body.learning .btn {
   text-align: center;
   letter-spacing: .04em;
 }
+
+/* Identificação funcional: texto abaixo do slider, sem ícones decorativos */
+.performance-controller > .controller-label {
+  order: 4;
+  writing-mode: horizontal-tb;
+  text-orientation: mixed;
+  transform: none;
+  display: block;
+  width: 100%;
+  min-height: 15px;
+  white-space: nowrap;
+  overflow: visible;
+  color: var(--accent);
+  font-size: 8px;
+  font-weight: 800;
+  letter-spacing: .05em;
+  line-height: 1.1;
+  text-align: center;
+  text-transform: none;
+}
+@media (orientation: landscape) and (max-height: 520px) {
+  .performance-controller > .controller-label { min-height: 13px; font-size: 7px; }
+}
