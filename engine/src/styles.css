@@ -2108,3 +2108,59 @@ body.learning .btn {
 #martt-root[data-device="phone"][data-orientation="landscape"] .keyboard-stage {
   min-height: 0;
 }
+
+
+/* Atalho rápido para personalizar a cor do cenário. */
+.scene-theme-button {
+  flex: 0 0 auto;
+  min-height: 25px;
+  padding: 3px 6px;
+  border: 1px solid var(--accent-dim);
+  border-radius: 6px;
+  background: #0a120d;
+  color: var(--accent);
+  font-family: var(--mono);
+  font-size: 7px;
+  font-weight: 800;
+  letter-spacing: .04em;
+  white-space: nowrap;
+}
+.scene-theme-button:active,
+.scene-theme-button:focus-visible {
+  outline: 1px solid var(--accent);
+  outline-offset: 1px;
+  background: var(--accent);
+  color: #06170d;
+}
+#martt-root[data-theme="black"] {
+  --accent: #c2c9c6;
+  --accent-dim: #6e7773;
+  --display: #f0f3f1;
+  --warn: #d0d0d0;
+}
+#martt-root[data-theme="blue"] {
+  --accent: #74c7ff;
+  --accent-dim: #347ca8;
+  --display: #c5e9ff;
+  --warn: #ffd166;
+}
+#martt-root[data-theme="red"] {
+  --accent: #ff7777;
+  --accent-dim: #a83f3f;
+  --display: #ffd0d0;
+  --warn: #ffc857;
+}
+#martt-root[data-theme="white"] {
+  --accent: #f2f5f3;
+  --accent-dim: #aeb8b2;
+  --display: #ffffff;
+  --text: #ffffff;
+  --muted: #c3cbc6;
+  --warn: #e8e8e8;
+}
+@media (orientation: landscape) and (max-height: 520px) {
+  .scene-theme-button { min-height: 21px; padding: 2px 4px; font-size: 6px; }
+}
+@media (orientation: landscape) and (max-width: 760px) {
+  .scene-theme-button { max-width: 78px; overflow: hidden; text-overflow: ellipsis; }
+}

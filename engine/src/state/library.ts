@@ -13,6 +13,7 @@ import {
   buildPresetInstrument,
   parseSf2,
   presetInfoList,
+  validateSf2Document,
   type Sf2Document,
 } from "../sf2/parser";
 import { idbDelete, idbGet, idbKeys, idbPut } from "./idb";
@@ -224,6 +225,7 @@ export class Library {
     source: "file" | "demo" = "file",
   ): Promise<Sf2ImportResult> {
     const doc = parseSf2(bytes);
+    validateSf2Document(doc);
     const id = `sf2-${Date.now().toString(36)}-${Math.floor(Math.random() * 1e4).toString(36)}`;
     // o binário é gravado no IndexedDB; se isso falhar o banco ainda toca nesta
     // sessão, mas não sobrevive a um recarregamento — o chamador é avisado.

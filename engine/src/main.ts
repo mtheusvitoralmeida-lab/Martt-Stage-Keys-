@@ -82,6 +82,16 @@ let modulationReadout: HTMLElement | null = null;
 let modulationSpringButton: HTMLButtonElement | null = null;
 let expression = 1;
 let lastPresetSignature = "";
+type SceneTheme = "green" | "black" | "blue" | "red" | "white";
+const SCENE_THEMES: SceneTheme[] = ["green", "black", "blue", "red", "white"];
+let sceneTheme: SceneTheme = "green";
+let sceneThemeButton: HTMLButtonElement | null = null;
+try {
+  const stored = localStorage.getItem("martt.scene-theme") as SceneTheme | null;
+  if (stored && SCENE_THEMES.includes(stored)) sceneTheme = stored;
+} catch {
+  /* storage opcional */
+}
 
 /** notas ativas por parte (para note-off correto em layers/split) */
 const activeRouting = new Map<number, PartId[]>();
@@ -475,6 +485,12 @@ function loadPreset(id: string): void {
 function resetToDefaults(): void {
   // O primeiro Factory Set é a referência sonora limpa do instrumento.
   engine.panic();
+  sceneTheme = "green";
+  applySceneTheme();
+  if (sceneThemeButton) {
+    sceneThemeButton.textContent = `CENÁRIO · ${SCENE_THEME_LABELS[sceneTheme]}`;
+    sceneThemeButton.title = "Mudar cenário: preto, azul, vermelho, branco ou verde";
+  }
   activeRouting.clear();
   sustainOn = false;
   expression = 1;
@@ -989,6 +1005,31 @@ const TAB_LABELS: { id: TabId; label: string }[] = [
 
 const root = document.getElementById("martt-root") ?? document.body;
 
+const SCENE_THEME_LABELS: Record<SceneTheme, string> = {
+  green: "VERDE",
+  black: "PRETO",
+  blue: "AZUL",
+  red: "VERMELHO",
+  white: "BRANCO",
+};
+function applySceneTheme(): void {
+  root.dataset.theme = sceneTheme;
+  try {
+    localStorage.setItem("martt.scene-theme", sceneTheme);
+  } catch {
+    /* storage opcional */
+  }
+}
+function cycleSceneTheme(): void {
+  const index = SCENE_THEMES.indexOf(sceneTheme);
+  sceneTheme = SCENE_THEMES[(index + 1) % SCENE_THEMES.length];
+  applySceneTheme();
+  if (sceneThemeButton) {
+    sceneThemeButton.textContent = `CENÁRIO · ${SCENE_THEME_LABELS[sceneTheme]}`;
+    sceneThemeButton.title = `Mudar cenário: ${SCENE_THEME_LABELS[sceneTheme]}`;
+  }
+}
+
 function syncViewportLayout(): void {
   const viewport = window.visualViewport;
   const width = Math.round(viewport?.width ?? window.innerWidth);
@@ -1029,17 +1070,23 @@ languageSelect.addEventListener("change", () => {
 const chipAudio = h("span", "chip", "AUDIO");
 const chipMidi = h("span", "chip", "MIDI");
 const chipLat = h("span", "chip", "— ms");
+sceneThemeButton = h("button", "scene-theme-button", `CENÁRIO · ${SCENE_THEME_LABELS[sceneTheme]}`) as HTMLButtonElement;
+sceneThemeButton.type = "button";
+sceneThemeButton.title = "Mudar cenário: preto, azul, vermelho, branco ou verde";
+sceneThemeButton.addEventListener("click", cycleSceneTheme);
 const resetButton = h("button", "reset-btn", "RESET") as HTMLButtonElement;
 resetButton.type = "button";
 resetButton.title = "Restaurar o preset, mixer, efeitos, MIDI e oitava padrão";
 resetButton.addEventListener("click", resetToDefaults);
 statusRow.appendChild(resetButton);
 statusRow.appendChild(languageSelect);
+statusRow.appendChild(sceneThemeButton);
 statusRow.appendChild(chipAudio);
 statusRow.appendChild(chipMidi);
 statusRow.appendChild(chipLat);
 topbar.appendChild(brand);
 topbar.appendChild(statusRow);
+applySceneTheme();
 
 const tabbar = h("nav", "tabbar");
 const tabButtons = new Map<TabId, HTMLButtonElement>();

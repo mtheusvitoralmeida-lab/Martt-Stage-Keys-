@@ -333,8 +333,28 @@ export function sampleToPcmBuffer(
   const end = Math.max(start + 1, Math.min(doc.pcm.length, sh.end + endOffset));
   const len = end - start;
   const mono = new Float32Array(len);
-  for (let i = 0; i < len; i++) mono[i] = doc.pcm[start + i] / 32768;
+  let peak = 0;
+  let sum = 0;
+  for (let i = 0; i < len; i++) {
+    const value = doc.pcm[start + i] / 32768;
+    mono[i] = value;
+    sum += value;
+    peak = Math.max(peak, Math.abs(value));
+  }
+  // Remove DC e nivela amostras muito baixas sem esmagar a dinâmica original.
+  const dc = sum / len;
+  const gain = peak > 1e-5 ? Math.min(1.8, 0.84 / peak) : 1;
+  for (let i = 0; i < len; i++) mono[i] = (mono[i] - dc) * gain;
   return { sampleRate: sh.sampleRate || doc.sampleRate, length: len, channels: [mono] };
+}
+
+export function validateSf2Document(doc: Sf2Document): void {
+  if (doc.presets.length === 0) throw new Error("SF2 sem presets tocáveis");
+  if (doc.instruments.length === 0) throw new Error("SF2 sem instrumentos");
+  if (doc.pcm.length < 256) throw new Error("SF2 sem amostras de áudio suficientes");
+  let peak = 0;
+  for (let i = 0; i < doc.pcm.length; i++) peak = Math.max(peak, Math.abs(doc.pcm[i]));
+  if (peak < 64) throw new Error("SF2 sem áudio real ou com amostras silenciosas");
 }
 
 export interface BuildPresetOptions {
