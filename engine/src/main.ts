@@ -1087,9 +1087,9 @@ keyboardFooter.appendChild(octaveRail);
 
 const keyboardStage = h("div", "keyboard-stage");
 const controllerDock = h("div", "controller-dock");
-
 const pitchController = h("div", "performance-controller pitch-controller");
-pitchController.appendChild(h("div", "controller-label", "PITCH"));
+pitchController.appendChild(h("div", "controller-icon", "↕"));
+pitchController.appendChild(h("div", "controller-label", "PITCH BEND"));
 pitchBendReadout = h("div", "controller-readout", "0%");
 pitchController.appendChild(pitchBendReadout);
 pitchBendControl = h("input", "controller-slider") as HTMLInputElement;
@@ -1115,6 +1115,7 @@ pitchBendControl.addEventListener("change", resetPitch);
 pitchController.appendChild(pitchBendControl);
 
 const modulationController = h("div", "performance-controller modulation-controller");
+modulationController.appendChild(h("div", "controller-icon", "∿"));
 const modulationHead = h("div", "modulation-head");
 modulationHead.appendChild(h("div", "controller-label", "MODULATION"));
 const springButton = h("button", "mod-spring", "SPRING") as HTMLButtonElement;

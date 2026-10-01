@@ -1897,3 +1897,28 @@ body.learning .btn {
   .controller-readout { font-size: 9px; }
   .controller-slider { width: 32px; min-height: 70px; }
 }
+
+/* Ícones de performance maiores, com o nome imediatamente abaixo */
+.controller-icon {
+  flex: 0 0 auto;
+  min-height: 26px;
+  color: var(--accent);
+  font-family: var(--mono);
+  font-size: 25px;
+  font-weight: 900;
+  line-height: 1;
+  text-align: center;
+  text-shadow: 0 0 12px rgba(124,255,155,.48);
+}
+.controller-label {
+  flex: 0 0 auto;
+  white-space: nowrap;
+  font-size: 8px;
+  line-height: 1.1;
+  text-align: center;
+}
+.modulation-head { flex: 0 0 auto; }
+@media (orientation: landscape) and (max-height: 520px) {
+  .controller-icon { min-height: 21px; font-size: 20px; }
+  .controller-label { font-size: 7px; }
+}
