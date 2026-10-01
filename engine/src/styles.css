@@ -1317,7 +1317,23 @@ body {
   color: var(--warn);
   letter-spacing: 0.08em;
 }
-
+.social-credit {
+  margin-left: auto;
+  color: #6f9b7a;
+  font-family: var(--mono);
+  font-size: 8px;
+  letter-spacing: .04em;
+  opacity: .78;
+  white-space: nowrap;
+  text-decoration: none;
+  transition: color .15s ease, opacity .15s ease;
+}
+.social-credit:hover,
+.social-credit:focus-visible {
+  color: var(--accent);
+  opacity: 1;
+  text-decoration: underline;
+}
 .keyboard {
   position: relative;
   flex: 1;

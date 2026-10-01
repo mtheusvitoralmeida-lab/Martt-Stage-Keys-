@@ -1059,6 +1059,11 @@ const octUp = h("button", "btn step", "OCT +");
 const kbdRange = h("div", "kbd-range", "C3 – C5");
 const sustainLed = h("button", "btn led", "SUSTAIN");
 const splitLed = h("div", "kbd-split", "SPLIT C4");
+const socialCredit = h("a", "social-credit", "@matheusvitor_keys") as HTMLAnchorElement;
+socialCredit.href = "https://www.instagram.com/matheusvitor_keys/";
+socialCredit.target = "_blank";
+socialCredit.rel = "noreferrer noopener";
+socialCredit.title = "Instagram de Matheus Vitor Keys";
 octDown.type = "button";
 octUp.type = "button";
 sustainLed.type = "button";
@@ -1070,6 +1075,7 @@ kbdToolbar.appendChild(kbdRange);
 kbdToolbar.appendChild(octUp);
 kbdToolbar.appendChild(sustainLed);
 kbdToolbar.appendChild(splitLed);
+kbdToolbar.appendChild(socialCredit);
 keyboardFooter.appendChild(kbdToolbar);
 
 // Navegação rápida por regiões de oitava: a faixa pode ser rolada horizontalmente.
