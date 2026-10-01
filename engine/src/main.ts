@@ -42,6 +42,7 @@ import {
 import { base64ToArrayBuffer, clamp, h } from "./ui/dom";
 import { createKeyboard, type KeyboardHandle } from "./ui/keyboard";
 import { getLanguage, LANGUAGE_LABELS, setLanguage, translateDom, type Language } from "./ui/i18n";
+import { BUILTIN_SF2_BASE64, BUILTIN_SF2_FILE } from "./builtin-sf2";
 import {
   buildFxPanel,
   buildKeysPanel,
@@ -1252,6 +1253,22 @@ async function bootEngine(): Promise<void> {
     if (library.banks.length === 0) {
       const mirrored = await bridge.mirrorLoad("martt.library.v1");
       if (mirrored) library.restoreMirror(mirrored);
+    }
+  }
+  // Banco inicial SF2 incluído no app: persiste no banco local uma única vez.
+  // Os nomes exibidos são normalizados no Library para corresponder ao timbre.
+  if (!library.banks.some((bank) => bank.fileName === BUILTIN_SF2_FILE)) {
+    busy("INSTALANDO BANCO SF2 MARTT…");
+    try {
+      const starter = await library.importSf2(
+        base64ToArrayBuffer(BUILTIN_SF2_BASE64),
+        BUILTIN_SF2_FILE,
+        "demo",
+      );
+      void bridge.mirrorSave("martt.library.v1", library.mirror());
+      toast(`BANCO MARTT: ${starter.items.map((item) => item.name).join(" · ")}`);
+    } catch (err) {
+      console.warn("[martt] banco SF2 inicial indisponível", err);
     }
   }
   busy(null);

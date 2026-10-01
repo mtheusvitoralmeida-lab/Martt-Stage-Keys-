@@ -25,6 +25,7 @@ import type {
 } from "../types";
 
 const LIB_KEY = "martt.library.v1";
+const STARTER_SF2_FILE = "MARTT-STAGE-BANK.sf2";
 
 export interface LibraryItem {
   id: string;
@@ -57,6 +58,15 @@ export interface Sf2ImportResult {
 }
 
 export type ProgressFn = (message: string) => void;
+
+function starterPresetName(name: string, index: number): string {
+  const normalized = name.toLowerCase();
+  if (normalized.includes("piano") && normalized.includes("soft")) return "Soft Piano";
+  if (normalized.includes("piano")) return "Grand Piano";
+  if (normalized.includes("bell")) return "Digital Bell";
+  if (normalized.includes("pad")) return "Warm Pad";
+  return ["Grand Piano", "Soft Piano", "Digital Bell", "Warm Pad"][index] ?? `Starter Sound ${index + 1}`;
+}
 
 export class Library {
   items: LibraryItem[] = [];
@@ -236,7 +246,10 @@ export class Library {
 
     const items: LibraryItem[] = infos.map((p, index) => ({
       id: `${id}#${index}`,
-      name: p.name || `Preset ${index + 1}`,
+      name:
+        source === "demo" && fileName === STARTER_SF2_FILE
+          ? starterPresetName(p.name, index)
+          : p.name || `Preset ${index + 1}`,
       category: guessFromName(p.name),
       source: "sf2" as const,
       sf2Id: id,
