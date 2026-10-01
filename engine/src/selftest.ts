@@ -209,7 +209,10 @@ export function createSelfTest(deps: SelfTestDeps) {
       const blacks = document.querySelectorAll(".key.black").length;
       expect(whites >= 8, `apenas ${whites} teclas brancas`);
       expect(blacks > 0, "nenhuma tecla preta");
-      return `${tabs.join(" ")} · ${whites} brancas / ${blacks} pretas`;
+      expect(Boolean(document.querySelector(".pitch-controller")), "pitch bend ausente");
+      expect(Boolean(document.querySelector(".modulation-controller")), "modulation ausente");
+      expect(Boolean(document.querySelector(".mod-spring")), "botão SPRING ausente");
+      return `${tabs.join(" ")} · ${whites} brancas / ${blacks} pretas · pitch/mod`;
     });
 
     await check("layout.retrato-sem-overflow", () => {

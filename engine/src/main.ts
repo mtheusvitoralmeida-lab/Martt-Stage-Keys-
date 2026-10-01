@@ -71,6 +71,13 @@ let midiStatus: { available: boolean; error: string | null; sysex: boolean } = {
 };
 let sustainOn = false;
 let modValue = 0;
+let pitchBendValue = 0;
+let modulationSpring = false;
+let pitchBendControl: HTMLInputElement | null = null;
+let modulationControl: HTMLInputElement | null = null;
+let pitchBendReadout: HTMLElement | null = null;
+let modulationReadout: HTMLElement | null = null;
+let modulationSpringButton: HTMLButtonElement | null = null;
 let expression = 1;
 let lastPresetSignature = "";
 
@@ -267,7 +274,10 @@ function handleMidiEvent(ev: MidiEvent, device: string): void {
       routeNoteOff(ev.data1);
       break;
     case "pitchbend":
-      engine.applyPitchBend(ev.bend * 2);
+      pitchBendValue = clamp(ev.bend, -1, 1);
+      engine.applyPitchBend(pitchBendValue * 2);
+      if (pitchBendControl) pitchBendControl.value = String(pitchBendValue);
+      if (pitchBendReadout) pitchBendReadout.textContent = `${pitchBendValue >= 0 ? "+" : ""}${Math.round(pitchBendValue * 100)}%`;
       break;
     case "chan-aft":
       engine.applyAftertouch(ev.data1 / 127);
@@ -312,6 +322,8 @@ function handleCc(cc: number, value: number): void {
     case 1: // modulação -> brilho
       modValue = v;
       engine.applyAftertouch(v);
+      if (modulationControl) modulationControl.value = String(modValue);
+      if (modulationReadout) modulationReadout.textContent = `${Math.round(modValue * 100)}%`;
       break;
     case 10: // pan da parte ativa
       store.update((d) => {
@@ -465,6 +477,13 @@ function resetToDefaults(): void {
   sustainOn = false;
   expression = 1;
   modValue = 0;
+  pitchBendValue = 0;
+  modulationSpring = false;
+  modulationSpringButton?.classList.remove("on");
+  if (pitchBendControl) pitchBendControl.value = "0";
+  if (modulationControl) modulationControl.value = "0";
+  if (pitchBendReadout) pitchBendReadout.textContent = "0%";
+  if (modulationReadout) modulationReadout.textContent = "0%";
   noteDetector.stop();
   const factory = JSON.parse(JSON.stringify(FACTORY_PRESETS[0])) as PresetData;
   store.update((draft) => {
@@ -1049,6 +1068,83 @@ for (let octave = 1; octave <= 8; octave++) {
 octaveRail.appendChild(h("span", "octave-hint", "deslize para ver mais oitavas"));
 keyboardFooter.appendChild(octaveRail);
 
+const keyboardStage = h("div", "keyboard-stage");
+const controllerDock = h("div", "controller-dock");
+
+const pitchController = h("div", "performance-controller pitch-controller");
+pitchController.appendChild(h("div", "controller-label", "PITCH"));
+pitchBendReadout = h("div", "controller-readout", "0%");
+pitchController.appendChild(pitchBendReadout);
+pitchBendControl = h("input", "controller-slider") as HTMLInputElement;
+pitchBendControl.type = "range";
+pitchBendControl.min = "-1";
+pitchBendControl.max = "1";
+pitchBendControl.step = "0.001";
+pitchBendControl.value = "0";
+pitchBendControl.title = "Pitch Bend — retorna ao centro ao soltar";
+pitchBendControl.addEventListener("input", () => {
+  pitchBendValue = Number(pitchBendControl!.value);
+  engine.applyPitchBend(pitchBendValue * 2);
+  pitchBendReadout!.textContent = `${pitchBendValue >= 0 ? "+" : ""}${Math.round(pitchBendValue * 100)}%`;
+});
+const resetPitch = (): void => {
+  pitchBendValue = 0;
+  pitchBendControl!.value = "0";
+  engine.applyPitchBend(0);
+  pitchBendReadout!.textContent = "0%";
+};
+pitchBendControl.addEventListener("pointerup", resetPitch);
+pitchBendControl.addEventListener("change", resetPitch);
+pitchController.appendChild(pitchBendControl);
+
+const modulationController = h("div", "performance-controller modulation-controller");
+const modulationHead = h("div", "modulation-head");
+modulationHead.appendChild(h("div", "controller-label", "MODULATION"));
+const springButton = h("button", "mod-spring", "SPRING") as HTMLButtonElement;
+modulationSpringButton = springButton;
+springButton.type = "button";
+springButton.title = "Ativar retorno automático do Modulation ao centro";
+springButton.addEventListener("click", () => {
+  modulationSpring = !modulationSpring;
+  springButton.classList.toggle("on", modulationSpring);
+  if (modulationSpring) {
+    modValue = 0.5;
+    modulationControl!.value = "0.5";
+    engine.applyAftertouch(modValue);
+    modulationReadout!.textContent = "50%";
+  }
+});
+modulationHead.appendChild(springButton);
+modulationController.appendChild(modulationHead);
+modulationReadout = h("div", "controller-readout", "0%");
+modulationController.appendChild(modulationReadout);
+modulationControl = h("input", "controller-slider") as HTMLInputElement;
+modulationControl.type = "range";
+modulationControl.min = "0";
+modulationControl.max = "1";
+modulationControl.step = "0.001";
+modulationControl.value = "0";
+modulationControl.title = "Modulation — ative SPRING para voltar ao meio ao soltar";
+modulationControl.addEventListener("input", () => {
+  modValue = Number(modulationControl!.value);
+  engine.applyAftertouch(modValue);
+  modulationReadout!.textContent = `${Math.round(modValue * 100)}%`;
+});
+const releaseModulation = (): void => {
+  if (!modulationSpring) return;
+  modValue = 0.5;
+  modulationControl!.value = "0.5";
+  engine.applyAftertouch(modValue);
+  modulationReadout!.textContent = "50%";
+};
+modulationControl.addEventListener("pointerup", releaseModulation);
+modulationControl.addEventListener("change", releaseModulation);
+modulationController.appendChild(modulationControl);
+
+controllerDock.appendChild(pitchController);
+controllerDock.appendChild(modulationController);
+keyboardStage.appendChild(controllerDock);
+
 let keyboard: KeyboardHandle;
 
 function setKeyboardOctaveNumber(octave: number): void {
@@ -1076,7 +1172,8 @@ keyboard = createKeyboard({
     schedulePersist();
   },
 });
-keyboardFooter.appendChild(keyboard.el);
+keyboardStage.appendChild(keyboard.el);
+keyboardFooter.appendChild(keyboardStage);
 
 app.appendChild(topbar);
 app.appendChild(tabbar);

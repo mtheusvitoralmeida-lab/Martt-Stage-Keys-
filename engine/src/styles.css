@@ -1767,3 +1767,91 @@ body.learning .btn {
 @media (orientation: landscape) and (max-height: 520px) {
   .reset-btn { min-height: 21px; padding: 3px 5px; font-size: 7px; }
 }
+
+/* Controladores de performance: pitch bend sempre centralizado e modulation com modo SPRING opcional */
+.keyboard-stage {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  align-items: stretch;
+  gap: 8px;
+  padding: 5px 8px 8px;
+}
+.controller-dock {
+  flex: 0 0 78px;
+  display: flex;
+  align-items: stretch;
+  justify-content: center;
+  gap: 5px;
+  padding: 5px 4px;
+  border: 1px solid #294832;
+  border-radius: 8px;
+  background: linear-gradient(180deg, #101a13 0%, #071009 100%);
+  box-shadow: inset 0 2px 9px rgba(0,0,0,.5);
+}
+.performance-controller {
+  flex: 1 1 0;
+  min-width: 30px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+}
+.controller-label {
+  color: var(--accent);
+  font-family: var(--mono);
+  font-size: 7px;
+  font-weight: 800;
+  letter-spacing: .08em;
+  writing-mode: vertical-rl;
+  transform: rotate(180deg);
+  white-space: nowrap;
+}
+.modulation-head {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  min-height: 16px;
+}
+.modulation-head .controller-label { writing-mode: horizontal-tb; transform: none; font-size: 6px; }
+.mod-spring {
+  min-height: 15px;
+  padding: 1px 3px;
+  border: 1px solid #5c4b25;
+  border-radius: 3px;
+  background: #20190d;
+  color: #d6aa54;
+  font-family: var(--mono);
+  font-size: 6px;
+  font-weight: 800;
+  letter-spacing: .04em;
+}
+.mod-spring.on { color: #1b1203; background: var(--warn); border-color: var(--warn); box-shadow: 0 0 8px rgba(255,194,77,.3); }
+.controller-readout {
+  min-width: 28px;
+  color: var(--display);
+  font-family: var(--mono);
+  font-size: 8px;
+  text-align: center;
+}
+.controller-slider {
+  flex: 1;
+  width: 27px;
+  min-height: 64px;
+  margin: 0;
+  accent-color: var(--accent);
+  writing-mode: vertical-lr;
+  direction: rtl;
+  touch-action: none;
+  cursor: ns-resize;
+}
+.pitch-controller .controller-slider {
+  background: linear-gradient(180deg, transparent 48%, rgba(124,255,155,.25) 49%, rgba(124,255,155,.25) 51%, transparent 52%);
+}
+@media (orientation: landscape) and (max-height: 520px) {
+  .keyboard-stage { gap: 5px; padding: 3px 5px 5px; }
+  .controller-dock { flex-basis: 66px; padding: 3px 2px; }
+  .controller-label { font-size: 6px; }
+  .controller-readout { font-size: 7px; }
+  .mod-spring { font-size: 5px; padding: 1px 2px; }
+}
