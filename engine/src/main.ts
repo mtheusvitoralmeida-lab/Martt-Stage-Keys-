@@ -1278,6 +1278,15 @@ async function bootEngine(): Promise<void> {
   store.replacePreset(initial);
   await applyPresetToEngine(initial, true);
 
+  // Deixa todos os timbres incluídos prontos para troca instantânea entre
+  // presets, sem exigir uma primeira seleção manual na aba SOUND.
+  void Promise.all(
+    library
+      .list()
+      .filter((item) => item.source === "factory")
+      .map((item) => library.ensure(item.id)),
+  ).catch((err) => console.warn("[martt] pré-carga dos timbres factory falhou", err));
+
   keyboard.setSplitPoint(store.get().preset.splitPoint);
   keyboard.setRange(store.get().ui.keyboardBase, whiteKeys());
 
