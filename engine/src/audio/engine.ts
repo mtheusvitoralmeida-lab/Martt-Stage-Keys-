@@ -26,6 +26,8 @@ const MAX_VOICES_PER_PART = 16;
 interface VoiceHandle {
   midi: number;
   source: AudioBufferSourceNode;
+  modLfo: OscillatorNode;
+  modDepth: GainNode;
   env: GainNode;
   filter: BiquadFilterNode;
   zone: SampleZone;
@@ -74,6 +76,7 @@ export class MarttEngine {
   private bufferCache = new WeakMap<PcmBuffer, AudioBuffer>();
   private meterFrame: MeterFrame = { peak: [0, 0], rms: [0, 0], gr: 1 };
   private started = false;
+  private modulationValue = 0;
 
   masterVolumeDb = 0;
   fxReturnDb = 0;
@@ -399,6 +402,14 @@ export class MarttEngine {
     panner.pan.value = zone.pan;
 
     const gain = ctx.createGain();
+    // CC1 / Modulation: vibrato real por voz, com profundidade musical para solos.
+    const modLfo = ctx.createOscillator();
+    const modDepth = ctx.createGain();
+    modLfo.type = "sine";
+    modLfo.frequency.value = 5.4;
+    modDepth.gain.value = this.modulationValue * 85;
+    modLfo.connect(modDepth);
+    modDepth.connect(src.detune);
     const velGain = Math.pow(vel, 1.35);
     gain.gain.value = dbToGain(zone.gainDb) * velGain;
 
@@ -431,9 +442,12 @@ export class MarttEngine {
     }
 
     src.start(time);
+    modLfo.start(time);
     p.voices.push({
       midi: pitch,
       source: src,
+      modLfo,
+      modDepth,
       env,
       filter,
       zone,
@@ -464,6 +478,7 @@ export class MarttEngine {
       v.env.gain.cancelScheduledValues(now);
       v.env.gain.setTargetAtTime(0, now, rel / 3);
       v.source.stop(now + rel * 3);
+      v.modLfo.stop(now + rel * 3);
     } catch {
       /* já parado */
     }
@@ -483,6 +498,7 @@ export class MarttEngine {
       v.env.gain.cancelScheduledValues(now);
       v.env.gain.setTargetAtTime(0, now, fade / 3);
       v.source.stop(now + fade * 2);
+      v.modLfo.stop(now + fade * 2);
     } catch {
       /* ignore */
     }
@@ -512,6 +528,23 @@ export class MarttEngine {
         try {
           v.source.playbackRate.cancelScheduledValues(now);
           v.source.playbackRate.setTargetAtTime(target, now, 0.01);
+        } catch {
+          /* ignore */
+        }
+      }
+    }
+  }
+
+  /** Modulation wheel: vibrato real e persistente para vozes novas e ativas. */
+  applyModulation(amount: number): void {
+    this.modulationValue = Math.max(0, Math.min(1, amount));
+    const cents = this.modulationValue * 85;
+    const now = this.ctx.currentTime;
+    for (const part of this.parts.values()) {
+      for (const v of part.voices) {
+        if (v.releaseAt !== null) continue;
+        try {
+          v.modDepth.gain.setTargetAtTime(cents, now, 0.025);
         } catch {
           /* ignore */
         }

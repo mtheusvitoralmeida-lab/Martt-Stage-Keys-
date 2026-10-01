@@ -322,7 +322,7 @@ function handleCc(cc: number, value: number): void {
       break;
     case 1: // modulação -> brilho
       modValue = v;
-      engine.applyAftertouch(v);
+      engine.applyModulation(v);
       if (modulationControl) modulationControl.value = String(modValue);
       if (modulationReadout) modulationReadout.textContent = `${Math.round(modValue * 100)}%`;
       break;
@@ -478,6 +478,7 @@ function resetToDefaults(): void {
   sustainOn = false;
   expression = 1;
   modValue = 0;
+  engine.applyModulation(0);
   pitchBendValue = 0;
   modulationSpring = false;
   modulationSpringButton?.classList.remove("on");
@@ -1123,7 +1124,7 @@ springButton.addEventListener("click", () => {
   if (modulationSpring) {
     modValue = 0;
     modulationControl!.value = "0";
-    engine.applyAftertouch(modValue);
+    engine.applyModulation(modValue);
     modulationReadout!.textContent = "0%";
   }
 });
@@ -1138,14 +1139,14 @@ modulationControl.value = "0";
 modulationControl.title = "Modulation — use SPRING para voltar a 0% ao soltar";
 modulationControl.addEventListener("input", () => {
   modValue = Number(modulationControl!.value);
-  engine.applyAftertouch(modValue);
+  engine.applyModulation(modValue);
   modulationReadout!.textContent = `${Math.round(modValue * 100)}%`;
 });
 const releaseModulation = (): void => {
   if (!modulationSpring) return;
   modValue = 0;
   modulationControl!.value = "0";
-  engine.applyAftertouch(modValue);
+  engine.applyModulation(modValue);
   modulationReadout!.textContent = "0%";
 };
 modulationControl.addEventListener("pointerup", releaseModulation);
