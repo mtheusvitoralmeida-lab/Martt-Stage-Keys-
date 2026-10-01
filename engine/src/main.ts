@@ -458,7 +458,42 @@ function loadPreset(id: string): void {
   store.patchUi({ status: `PRESET ${preset.name.toUpperCase()}` });
   void applyPresetToEngine(store.get().preset, true).then(() => schedulePersist());
 }
-
+function resetToDefaults(): void {
+  // O primeiro Factory Set é a referência sonora limpa do instrumento.
+  engine.panic();
+  activeRouting.clear();
+  sustainOn = false;
+  expression = 1;
+  modValue = 0;
+  noteDetector.stop();
+  const factory = JSON.parse(JSON.stringify(FACTORY_PRESETS[0])) as PresetData;
+  store.update((draft) => {
+    draft.preset = factory;
+    draft.master.volumeDb = 0;
+    draft.master.fxDb = -3;
+    draft.ui.keyboardBase = 48;
+    draft.ui.activePart = "PIANO";
+    draft.ui.learnTarget = null;
+    draft.ui.status = "RESTAURADO AO PADRÃO";
+    draft.ui.busy = null;
+    draft.ui.noteDetect = {
+      running: false,
+      error: null,
+      noteName: "",
+      octave: null,
+      cents: 0,
+      level: 0,
+    };
+  });
+  keyboard.setSplitPoint(factory.splitPoint);
+  keyboard.setRange(48, whiteKeys());
+  void applyPresetToEngine(factory, true).then(() => {
+    updateKbdRange();
+    schedulePersist();
+    toast("CONFIGURAÇÕES PADRÃO RESTAURADAS");
+  });
+  bridge.haptic("medium");
+}
 function savePreset(): void {
   const p = currentPreset();
   const ok = saveUserPreset({ ...p, factory: false });
@@ -941,6 +976,11 @@ const statusRow = h("div", "status-row");
 const chipAudio = h("span", "chip", "AUDIO");
 const chipMidi = h("span", "chip", "MIDI");
 const chipLat = h("span", "chip", "— ms");
+const resetButton = h("button", "reset-btn", "RESET") as HTMLButtonElement;
+resetButton.type = "button";
+resetButton.title = "Restaurar o preset, mixer, efeitos, MIDI e oitava padrão";
+resetButton.addEventListener("click", resetToDefaults);
+statusRow.appendChild(resetButton);
 statusRow.appendChild(chipAudio);
 statusRow.appendChild(chipMidi);
 statusRow.appendChild(chipLat);

@@ -1742,3 +1742,28 @@ body.learning .btn {
 .fx-scene { min-height: 42px; padding: 6px 4px; border-color: #315d3c; background: linear-gradient(180deg, #17271b 0%, #0b150d 100%); color: #bfe0c6; font-size: 9px; letter-spacing: .08em; }
 .fx-scene:hover, .fx-scene:active { color: #06170d; background: var(--accent); border-color: var(--accent); }
 @media (max-width: 760px) { .fx-scene-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+
+/* Reset global da performance */
+.reset-btn {
+  flex: 0 0 auto;
+  min-height: 25px;
+  padding: 4px 8px;
+  border: 1px solid rgba(255, 194, 77, .65);
+  border-radius: 6px;
+  background: linear-gradient(180deg, #3a2b14 0%, #1c160b 100%);
+  color: #ffd27a;
+  font-family: var(--mono);
+  font-size: 8px;
+  font-weight: 800;
+  letter-spacing: .1em;
+  cursor: pointer;
+}
+.reset-btn:hover, .reset-btn:active {
+  color: #261704;
+  background: #ffc24d;
+  border-color: #ffc24d;
+  box-shadow: 0 0 12px rgba(255, 194, 77, .28);
+}
+@media (orientation: landscape) and (max-height: 520px) {
+  .reset-btn { min-height: 21px; padding: 3px 5px; font-size: 7px; }
+}
