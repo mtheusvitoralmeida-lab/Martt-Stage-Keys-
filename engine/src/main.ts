@@ -1120,15 +1120,15 @@ modulationHead.appendChild(h("div", "controller-label", "MODULATION"));
 const springButton = h("button", "mod-spring", "SPRING") as HTMLButtonElement;
 modulationSpringButton = springButton;
 springButton.type = "button";
-springButton.title = "Ativar retorno automático do Modulation ao centro";
+springButton.title = "Ativar retorno automático do Modulation para 0%";
 springButton.addEventListener("click", () => {
   modulationSpring = !modulationSpring;
   springButton.classList.toggle("on", modulationSpring);
   if (modulationSpring) {
-    modValue = 0.5;
-    modulationControl!.value = "0.5";
+    modValue = 0;
+    modulationControl!.value = "0";
     engine.applyAftertouch(modValue);
-    modulationReadout!.textContent = "50%";
+    modulationReadout!.textContent = "0%";
   }
 });
 modulationHead.appendChild(springButton);
@@ -1141,7 +1141,7 @@ modulationControl.min = "0";
 modulationControl.max = "1";
 modulationControl.step = "0.001";
 modulationControl.value = "0";
-modulationControl.title = "Modulation — ative SPRING para voltar ao meio ao soltar";
+modulationControl.title = "Modulation — use SPRING para voltar a 0% ao soltar";
 modulationControl.addEventListener("input", () => {
   modValue = Number(modulationControl!.value);
   engine.applyAftertouch(modValue);
@@ -1149,10 +1149,10 @@ modulationControl.addEventListener("input", () => {
 });
 const releaseModulation = (): void => {
   if (!modulationSpring) return;
-  modValue = 0.5;
-  modulationControl!.value = "0.5";
+  modValue = 0;
+  modulationControl!.value = "0";
   engine.applyAftertouch(modValue);
-  modulationReadout!.textContent = "50%";
+  modulationReadout!.textContent = "0%";
 };
 modulationControl.addEventListener("pointerup", releaseModulation);
 modulationControl.addEventListener("change", releaseModulation);
