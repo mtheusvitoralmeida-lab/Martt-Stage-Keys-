@@ -1959,3 +1959,10 @@ body.learning .btn {
 @media (orientation: landscape) and (max-height: 520px) {
   .performance-controller > .controller-label { min-height: 13px; font-size: 7px; }
 }
+
+/* Spring abaixo do nome da função Modulation */
+.modulation-controller > .mod-spring {
+  order: 5;
+  align-self: center;
+  margin-top: 1px;
+}

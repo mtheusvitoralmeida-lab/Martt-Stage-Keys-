@@ -1113,7 +1113,6 @@ pitchBendControl.addEventListener("change", resetPitch);
 pitchController.appendChild(pitchBendControl);
 pitchController.appendChild(h("div", "controller-label", "Pitch Bend"));
 const modulationController = h("div", "performance-controller modulation-controller");
-const modulationHead = h("div", "modulation-head");
 const springButton = h("button", "mod-spring", "SPRING") as HTMLButtonElement;
 modulationSpringButton = springButton;
 springButton.type = "button";
@@ -1128,8 +1127,6 @@ springButton.addEventListener("click", () => {
     modulationReadout!.textContent = "0%";
   }
 });
-modulationHead.appendChild(springButton);
-modulationController.appendChild(modulationHead);
 modulationReadout = h("div", "controller-readout", "0%");
 modulationController.appendChild(modulationReadout);
 modulationControl = h("input", "controller-slider") as HTMLInputElement;
@@ -1155,6 +1152,7 @@ modulationControl.addEventListener("pointerup", releaseModulation);
 modulationControl.addEventListener("change", releaseModulation);
 modulationController.appendChild(modulationControl);
 modulationController.appendChild(h("div", "controller-label", "Modulation"));
+modulationController.appendChild(springButton);
 controllerDock.appendChild(pitchController);
 controllerDock.appendChild(modulationController);
 keyboardStage.appendChild(controllerDock);
