@@ -1703,7 +1703,7 @@ body.learning .btn {
   .brand-sub { font-size: 8px; letter-spacing: .16em; }
   .status-row { flex-wrap: nowrap; gap: 4px; }
   .chip { font-size: 8px; padding: 3px 5px; }
-  .tabbar { flex: 0 0 auto; display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; padding: 4px 8px; overflow: hidden; }
+  .tabbar { flex: 0 0 auto; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 4px; padding: 4px 8px; overflow: hidden; }
   .tab { min-width: 0; width: 100%; padding: 6px 3px; font-size: 10px; letter-spacing: .07em; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .workspace { padding: 7px 10px 9px; }
   .keyboard-footer { height: 23vh; min-height: 122px; max-height: 185px; }

@@ -923,9 +923,7 @@ const libDeps: LibPanelDeps = {
 /** ------------------------------------------------------------ shell da UI */
 
 const TAB_LABELS: { id: TabId; label: string }[] = [
-  { id: "KEYS", label: "KEYS" },
   { id: "MIXER", label: "MIXER" },
-  { id: "FX", label: "FX" },
   { id: "SOUND", label: "SOUND" },
   { id: "PRESET", label: "PRESET" },
   { id: "MIDI", label: "MIDI" },

@@ -204,7 +204,7 @@ export function createSelfTest(deps: SelfTestDeps) {
 
     await check("layout.tabs-e-teclado", () => {
       const tabs = [...document.querySelectorAll(".tab")].map((el) => el.textContent ?? "");
-      expect(tabs.length === 7, `abas: ${tabs.join(",")}`);
+      expect(tabs.length === 5, `abas: ${tabs.join(",")}`);
       const whites = document.querySelectorAll(".key.white").length;
       const blacks = document.querySelectorAll(".key.black").length;
       expect(whites >= 8, `apenas ${whites} teclas brancas`);
