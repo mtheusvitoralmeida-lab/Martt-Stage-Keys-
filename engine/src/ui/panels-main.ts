@@ -403,6 +403,40 @@ export function buildFxPanel(deps: PanelDeps): Panel {
   const knobs: { knob: KnobHandle; get: (s: AppState) => number }[] = [];
   const toggles: { btn: HTMLButtonElement; get: (s: AppState) => boolean }[] = [];
 
+  const scenes = section("FX SCENES · TOQUE RÁPIDO");
+  const sceneGrid = h("div", "fx-scene-grid");
+  const scene = (label: string, hint: string, apply: () => void): void => {
+    const btn = toggleButton(label, () => {
+      apply();
+      deps.actions.haptic("light");
+    }, "fx-scene");
+    btn.title = hint;
+    sceneGrid.appendChild(btn);
+  };
+  scene("DRY", "Desliga os efeitos de espaço e modulação", () => {
+    deps.actions.setReverb({ on: false });
+    deps.actions.setDelay({ on: false });
+    deps.actions.setChorus({ on: false });
+  });
+  scene("WARM", "Compressão suave, reverb curto e chorus discreto", () => {
+    deps.actions.setEq({ on: true, low: 2, mid: -1, high: 1 });
+    deps.actions.setComp({ on: true, threshold: -18, ratio: 2.5, makeup: 2 });
+    deps.actions.setReverb({ on: true, size: .34, decay: .38, mix: .16 });
+    deps.actions.setDelay({ on: false });
+    deps.actions.setChorus({ on: true, depth: .25, mix: .12 });
+  });
+  scene("AMBIENT", "Reverb e delay largos para pads e strings", () => {
+    deps.actions.setReverb({ on: true, size: .82, decay: .78, mix: .38 });
+    deps.actions.setDelay({ on: true, time: .48, feedback: .42, mix: .24 });
+    deps.actions.setChorus({ on: true, depth: .5, mix: .2 });
+  });
+  scene("WIDE", "Chorus estéreo e brilho para leads", () => {
+    deps.actions.setEq({ on: true, high: 3, highFc: 5200 });
+    deps.actions.setChorus({ on: true, rate: .42, depth: .58, spread: 1, mix: .22 });
+    deps.actions.setReverb({ on: true, size: .45, decay: .5, mix: .18 });
+  });
+  scenes.appendChild(sceneGrid);
+
   function addKnob(
     container: HTMLElement,
     opts: Parameters<typeof createKnob>[0],
@@ -718,6 +752,7 @@ export function buildFxPanel(deps: PanelDeps): Panel {
     h("div", "hint", "Glide afeta as partes com legato: ao tocar uma nova nota, a afinação desliza no tempo ajustado."),
   );
 
+  el.appendChild(scenes);
   el.appendChild(eqSec);
   el.appendChild(compSec);
   el.appendChild(revSec);

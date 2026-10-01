@@ -63,3 +63,59 @@
   .kbd-toolbar, .octave-rail { min-height: 24px; height: 24px; }
   .octave-hint { display: none; }
 }
+
+/* Console contextual de timbres e cenas de efeitos */
+.tone-console-meta {
+  margin: -2px 0 9px;
+  color: var(--display);
+  font-family: var(--mono);
+  font-size: 9px;
+  letter-spacing: .04em;
+  text-transform: uppercase;
+}
+.tone-console-tools { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 9px; }
+.tone-console-tools .btn { min-height: 30px; padding: 6px 9px; font-size: 9px; }
+.tone-console-label {
+  margin: 8px 0 5px;
+  color: var(--accent-dim);
+  font-family: var(--mono);
+  font-size: 8px;
+  letter-spacing: .14em;
+}
+.tone-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(125px, 1fr));
+  gap: 5px;
+}
+.tone-card {
+  min-height: 34px;
+  padding: 6px 7px;
+  overflow: hidden;
+  border: 1px solid #31553c;
+  border-radius: 6px;
+  background: linear-gradient(180deg, #16251a 0%, #0b150d 100%);
+  color: #bfd8c4;
+  font-family: var(--sans);
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: .04em;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.tone-card:hover, .tone-card:active { color: #06170d; background: var(--accent); border-color: var(--accent); }
+.preset-palette { display: flex; gap: 5px; overflow-x: auto; padding-bottom: 2px; scrollbar-width: thin; }
+.preset-palette-item { flex: 0 0 auto; min-height: 30px; padding: 5px 8px; font-size: 8px; }
+.fx-scene-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+.fx-scene {
+  min-height: 42px;
+  padding: 6px 4px;
+  border-color: #315d3c;
+  background: linear-gradient(180deg, #17271b 0%, #0b150d 100%);
+  color: #bfe0c6;
+  font-size: 9px;
+  letter-spacing: .08em;
+}
+.fx-scene:hover, .fx-scene:active { color: #06170d; background: var(--accent); border-color: var(--accent); }
+@media (max-width: 760px) {
+  .fx-scene-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}

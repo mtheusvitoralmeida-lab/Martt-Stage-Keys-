@@ -123,9 +123,36 @@ export function buildSoundPanel(deps: LibPanelDeps): Panel {
     "ADD SF2 lê arquivos .SF2 reais: bancos, presets, instrumentos, Program Change e pontos de loop.",
   );
 
+  // Console contextual aberta pelo toque longo em uma parte na tela KEYS.
+  const toneConsole = section("TONE CONSOLE · SEGURE UMA PARTE");
+  const toneMeta = h("div", "tone-console-meta", "PIANO · escolha um timbre para a parte ativa");
+  const toneTools = h("div", "tone-console-tools");
+  toneTools.appendChild(button("+ ADD SF2", () => deps.actions.importSf2(), "primary"));
+  toneTools.appendChild(button("ABRIR PRESETS", () => deps.actions.setTab("PRESET"), "accent-outline"));
+  const toneGrid = h("div", "tone-grid");
+  const factoryItems = deps.library.search("", "FACTORY").slice(0, 12);
+  for (const item of factoryItems) {
+    const tone = button(item.name, () => deps.actions.assignInstrument(item.id), "tone-card");
+    tone.title = `Aplicar ${item.name} à parte ativa`;
+    toneGrid.appendChild(tone);
+  }
+  const presetGrid = h("div", "preset-palette");
+  for (const preset of FACTORY_PRESETS.slice(0, 6)) {
+    const presetButton = button(`SET · ${preset.name}`, () => deps.actions.loadPreset(preset.id), "preset-palette-item");
+    presetButton.title = `Carregar o preset ${preset.name}`;
+    presetGrid.appendChild(presetButton);
+  }
+  toneConsole.appendChild(toneMeta);
+  toneConsole.appendChild(toneTools);
+  toneConsole.appendChild(h("div", "tone-console-label", "TIMBRES FACTORY / SF2 ATIVOS"));
+  toneConsole.appendChild(toneGrid);
+  toneConsole.appendChild(h("div", "tone-console-label", "SETS DE PALCO"));
+  toneConsole.appendChild(presetGrid);
+
   el.appendChild(tabBar);
   el.appendChild(tools);
   el.appendChild(hint);
+  el.appendChild(toneConsole);
   el.appendChild(bankInfo);
   el.appendChild(list);
 
@@ -211,6 +238,7 @@ export function buildSoundPanel(deps: LibPanelDeps): Panel {
     el,
     refresh: (state) => {
       for (const [id, b] of tabButtons) b.classList.toggle("on", state.ui.sf2Tab === id);
+      toneMeta.textContent = `${state.ui.activePart} · segure uma parte em KEYS para abrir esta console e trocar o timbre rapidamente`;
       if (search.value !== state.ui.sf2Search) search.value = state.ui.sf2Search;
       const items = deps.library.search(state.ui.sf2Search, state.ui.sf2Tab);
       const sig = `${state.ui.sf2Tab}|${state.ui.sf2Search}|${items
