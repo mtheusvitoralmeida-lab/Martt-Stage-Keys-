@@ -1855,3 +1855,22 @@ body.learning .btn {
   .controller-readout { font-size: 7px; }
   .mod-spring { font-size: 5px; padding: 1px 2px; }
 }
+
+/* Seletor de idioma global */
+.language-select {
+  flex: 0 0 auto;
+  min-height: 25px;
+  padding: 3px 5px;
+  border: 1px solid #315d3c;
+  border-radius: 6px;
+  background: #0a120d;
+  color: var(--accent);
+  font-family: var(--mono);
+  font-size: 8px;
+  font-weight: 800;
+  letter-spacing: .06em;
+}
+.language-select:focus { outline: 1px solid var(--accent); outline-offset: 1px; }
+@media (orientation: landscape) and (max-height: 520px) {
+  .language-select { min-height: 21px; padding: 2px 3px; font-size: 7px; }
+}

@@ -41,6 +41,7 @@ import {
 } from "./types";
 import { base64ToArrayBuffer, clamp, h } from "./ui/dom";
 import { createKeyboard, type KeyboardHandle } from "./ui/keyboard";
+import { getLanguage, LANGUAGE_LABELS, setLanguage, translateDom, type Language } from "./ui/i18n";
 import {
   buildFxPanel,
   buildKeysPanel,
@@ -992,6 +993,21 @@ const brand = h("div", "brand");
 brand.appendChild(h("span", "brand-main", "MARTT"));
 brand.appendChild(h("span", "brand-sub", "STAGE KEYS"));
 const statusRow = h("div", "status-row");
+const languageSelect = h("select", "language-select") as HTMLSelectElement;
+languageSelect.title = "Selecionar idioma / Select language";
+for (const [value, label] of Object.entries(LANGUAGE_LABELS) as [Language, string][]) {
+  const option = document.createElement("option");
+  option.value = value;
+  option.textContent = label;
+  languageSelect.appendChild(option);
+}
+languageSelect.value = getLanguage();
+languageSelect.addEventListener("change", () => {
+  const language = languageSelect.value as Language;
+  setLanguage(language);
+  translateDom(app, language);
+  store.notifyNow();
+});
 const chipAudio = h("span", "chip", "AUDIO");
 const chipMidi = h("span", "chip", "MIDI");
 const chipLat = h("span", "chip", "— ms");
@@ -1000,6 +1016,7 @@ resetButton.type = "button";
 resetButton.title = "Restaurar o preset, mixer, efeitos, MIDI e oitava padrão";
 resetButton.addEventListener("click", resetToDefaults);
 statusRow.appendChild(resetButton);
+statusRow.appendChild(languageSelect);
 statusRow.appendChild(chipAudio);
 statusRow.appendChild(chipMidi);
 statusRow.appendChild(chipLat);
@@ -1179,6 +1196,8 @@ app.appendChild(topbar);
 app.appendChild(tabbar);
 app.appendChild(workspace);
 app.appendChild(keyboardFooter);
+
+translateDom(app, getLanguage());
 root.appendChild(app);
 
 const rotateOverlay = h("div", "rotate-overlay");
