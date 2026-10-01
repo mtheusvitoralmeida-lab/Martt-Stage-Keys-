@@ -50,7 +50,8 @@ body {
   display: flex;
   flex-direction: column;
   background:
-    radial-gradient(120% 60% at 50% 0%, #10161a 0%, var(--bg) 60%),
+    radial-gradient(100% 55% at 50% -10%, #12351f 0%, transparent 55%),
+    linear-gradient(135deg, rgba(32, 85, 48, .16), transparent 34%),
     var(--bg);
 }
 
@@ -63,7 +64,8 @@ body {
   gap: 8px;
   padding: 8px 12px 6px;
   border-bottom: 1px solid var(--line);
-  background: linear-gradient(180deg, #12181b 0%, #0b0f11 100%);
+  background: linear-gradient(180deg, #15231a 0%, #0b100d 100%);
+  box-shadow: 0 2px 12px rgba(0, 0, 0, .35), inset 0 1px 0 rgba(255,255,255,.06);
 }
 
 .brand {
@@ -1511,4 +1513,119 @@ body.learning .btn {
   .knob-grid {
     grid-template-columns: repeat(auto-fill, minmax(70px, 1fr));
   }
+}
+
+/* MARTT STAGE KEYS — acabamento premium inspirado em racks e workstations de palco */
+
+.panel.visible { animation: panel-enter 140ms ease-out both; }
+@keyframes panel-enter { from { opacity: .7; transform: translateY(3px); } to { opacity: 1; transform: translateY(0); } }
+
+.section {
+  background: linear-gradient(135deg, rgba(255,255,255,.035), transparent 28%), linear-gradient(180deg, #18231c 0%, #0b120e 100%);
+  border-color: #304638;
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.055), inset 0 -10px 26px rgba(0,0,0,.16), 0 7px 18px rgba(0,0,0,.16);
+}
+.section-head { padding-bottom: 9px; border-bottom-color: rgba(124,255,155,.17); }
+.digital-display {
+  position: relative;
+  overflow: hidden;
+  border-color: #315d3c;
+  background: linear-gradient(90deg, rgba(124,255,155,.045) 1px, transparent 1px), linear-gradient(180deg, #06170d 0%, #030b07 100%);
+  background-size: 18px 100%, auto;
+  box-shadow: inset 0 0 28px rgba(44,160,190,.14), inset 0 1px 0 rgba(255,255,255,.08), 0 5px 14px rgba(0,0,0,.28);
+}
+.display-preset { font-size: 15px; font-weight: 800; }
+.display-note { font-size: 30px; }
+.keys-meters { padding: 5px 7px; border: 1px solid #294832; border-radius: 7px; background: #08130c; box-shadow: inset 0 2px 8px rgba(0,0,0,.55); }
+.meter { border-color: #304638; background: #08130c; box-shadow: inset 0 2px 7px rgba(0,0,0,.62); }
+.fader-strip { gap: 7px; padding: 10px 8px 12px; border: 1px solid #304638; border-radius: 9px; background: linear-gradient(180deg, #111c15 0%, #080f0b 100%); box-shadow: inset 0 2px 10px rgba(0,0,0,.42), 0 6px 16px rgba(0,0,0,.2); }
+.fader { width: 68px; padding: 4px 4px 7px; border-radius: 7px; background: linear-gradient(180deg, rgba(255,255,255,.025), rgba(0,0,0,.12)); }
+.fader-body { height: 205px; }
+.fader-meter { width: 7px; border-color: #2c4535; box-shadow: inset 0 1px 4px rgba(0,0,0,.65); }
+.fader-groove { width: 14px; background: linear-gradient(90deg, #04080b 0%, #1b2b20 45%, #04080b 100%); }
+.fader-cap { width: 44px; height: 24px; background: linear-gradient(180deg, #65737a 0%, #303b40 38%, #11191d 100%); }
+.fader-readout { font-size: 11px; font-weight: 700; text-shadow: 0 0 8px rgba(124,255,155,.22); }
+.fader-name { color: #c0ccc8; font-size: 9px; }
+.knob { padding: 7px 4px 8px; border: 1px solid transparent; border-radius: 8px; }
+.knob:hover, .knob.dragging { border-color: rgba(124,255,155,.24); background: rgba(124,255,155,.035); }
+.knob-svg { filter: drop-shadow(0 4px 8px rgba(0,0,0,.8)); }
+.knob-arc-value { filter: drop-shadow(0 0 6px rgba(124,255,155,.72)); }
+.knob-readout { font-size: 10px; font-weight: 700; }
+.list-item { border-color: #2b3c47; background: linear-gradient(180deg, #15231a 0%, #0c140f 100%); box-shadow: inset 0 1px 0 rgba(255,255,255,.035); }
+.list-item.selected { border-color: var(--accent); box-shadow: inset 3px 0 0 var(--accent), 0 0 14px rgba(124,255,155,.12); }
+.item-name { font-size: 12px; font-weight: 700; }
+.item-meta { color: #9aaba8; }
+.quick-presets { padding: 10px; border-color: #315d3c; background: linear-gradient(180deg, #14251a 0%, #0a150d 100%); box-shadow: inset 0 1px 0 rgba(255,255,255,.05), 0 6px 14px rgba(0,0,0,.2); }
+.quick-preset { min-height: 44px; font-weight: 700; }
+@media (orientation: landscape) {
+  .workspace { padding: 12px 14px 16px; }
+  .panel-keys .part-grid { grid-template-columns: repeat(6, minmax(110px, 1fr)); }
+  .panel-mixer .fader-strip { min-height: 260px; }
+  .panel-fx .section { padding: 10px 14px 14px; }
+  .knob-grid { gap: 12px 10px; }
+}
+
+/* Navegação por oitavas para teclados MIDI largos */
+.octave-rail {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 34px;
+  padding: 4px 9px;
+  overflow-x: auto;
+  border-bottom: 1px solid var(--line);
+  background: #081118;
+  scrollbar-width: thin;
+  scrollbar-color: #35515d #0b141a;
+}
+.octave-label, .octave-hint {
+  flex: 0 0 auto;
+  font-family: var(--mono);
+  font-size: 8px;
+  letter-spacing: .1em;
+  color: var(--accent-dim);
+}
+.octave-hint { color: #627673; margin-left: 4px; letter-spacing: .03em; }
+.octave-button {
+  flex: 0 0 auto;
+  min-width: 42px;
+  min-height: 26px;
+  padding: 4px 8px;
+  border: 1px solid #31553c;
+  border-radius: 5px;
+  background: linear-gradient(180deg, #19281e 0%, #0d1710 100%);
+  color: #b6c6c2;
+  font-family: var(--mono);
+  font-size: 10px;
+  font-weight: 700;
+}
+.octave-button.on, .octave-button:active {
+  color: #06170d;
+  background: var(--accent);
+  border-color: var(--accent);
+  box-shadow: 0 0 10px rgba(124,255,155,.3);
+}
+
+.rotate-overlay {
+  display: none;
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  align-items: center;
+  justify-content: center;
+  flex-direction: column;
+  gap: 10px;
+  padding: 24px;
+  text-align: center;
+  background: radial-gradient(80% 70% at 50% 35%, #14261a 0%, #050a07 72%);
+}
+.rotate-glyph { color: var(--accent); font-size: 42px; line-height: 1; text-shadow: 0 0 20px rgba(124,255,155,.4); }
+.rotate-title { color: var(--text); font-size: 16px; font-weight: 800; letter-spacing: .14em; }
+.rotate-copy { max-width: 320px; color: var(--muted); font-size: 10px; line-height: 1.6; }
+@media (orientation: portrait) {
+  .rotate-overlay { display: flex; }
+}
+@media (orientation: landscape) {
+  .keyboard-footer { height: 38vh; min-height: 230px; }
+  .octave-rail { min-height: 38px; }
 }

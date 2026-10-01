@@ -996,7 +996,29 @@ kbdToolbar.appendChild(sustainLed);
 kbdToolbar.appendChild(splitLed);
 keyboardFooter.appendChild(kbdToolbar);
 
+// Navegação rápida por regiões de oitava: a faixa pode ser rolada horizontalmente.
+const octaveRail = h("div", "octave-rail");
+octaveRail.appendChild(h("span", "octave-label", "OITAVAS"));
+const octaveButtons = new Map<number, HTMLButtonElement>();
+for (let octave = 1; octave <= 8; octave++) {
+  const b = h("button", "octave-button", `C${octave}`);
+  b.type = "button";
+  b.title = `Ir para a oitava ${octave}`;
+  b.addEventListener("click", () => setKeyboardOctaveNumber(octave));
+  octaveRail.appendChild(b);
+  octaveButtons.set(octave, b);
+}
+octaveRail.appendChild(h("span", "octave-hint", "deslize para ver mais oitavas"));
+keyboardFooter.appendChild(octaveRail);
+
 let keyboard: KeyboardHandle;
+
+function setKeyboardOctaveNumber(octave: number): void {
+  const value = clamp(Math.round(octave), 1, 8);
+  store.patchUi({ keyboardBase: value * 12 });
+  keyboard.setRange(value * 12, whiteKeys());
+  updateKbdRange();
+}
 
 function whiteKeys(): number {
   const width = window.innerWidth;
@@ -1023,6 +1045,12 @@ app.appendChild(tabbar);
 app.appendChild(workspace);
 app.appendChild(keyboardFooter);
 root.appendChild(app);
+
+const rotateOverlay = h("div", "rotate-overlay");
+rotateOverlay.appendChild(h("div", "rotate-glyph", "↻"));
+rotateOverlay.appendChild(h("div", "rotate-title", "GIRE O APARELHO DE LADO"));
+rotateOverlay.appendChild(h("div", "rotate-copy", "O MARTT STAGE KEYS foi projetado para controle horizontal, mixer e teclado MIDI completo."));
+root.appendChild(rotateOverlay);
 
 // overlay de energia (o navegador exige um gesto para iniciar o áudio)
 const power = h("div", "power-overlay");
@@ -1131,6 +1159,8 @@ function updateKbdRange(): void {
   kbdRange.textContent = `${midiToName(low)} – ${midiToName(midi - 1)}${notes.length ? ` · ${notes.map(midiToName).join(" ")}` : ""}`;
   splitLed.textContent = `SPLIT ${midiToName(state.preset.splitPoint)}`;
   sustainLed.classList.toggle("on", sustainOn);
+  const activeOctave = Math.round(low / 12);
+  for (const [octave, button] of octaveButtons) button.classList.toggle("on", octave === activeOctave);
 }
 
 /** ------------------------------------------------------------- refresh */
