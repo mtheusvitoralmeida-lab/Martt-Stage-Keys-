@@ -1874,3 +1874,26 @@ body.learning .btn {
 @media (orientation: landscape) and (max-height: 520px) {
   .language-select { min-height: 21px; padding: 2px 3px; font-size: 7px; }
 }
+
+/* Controladores maiores para performance ao vivo */
+.controller-dock {
+  flex-basis: 112px;
+  gap: 9px;
+  padding: 7px 6px;
+}
+.performance-controller { min-width: 45px; gap: 5px; }
+.controller-label { font-size: 9px; letter-spacing: .1em; }
+.modulation-head { gap: 4px; min-height: 20px; }
+.modulation-head .controller-label { font-size: 8px; }
+.mod-spring { min-height: 20px; padding: 2px 5px; font-size: 7px; }
+.controller-readout { min-width: 38px; font-size: 10px; }
+.controller-slider { width: 38px; min-height: 84px; }
+@media (orientation: landscape) and (max-height: 520px) {
+  .controller-dock { flex-basis: 96px; gap: 6px; padding: 5px 4px; }
+  .performance-controller { min-width: 38px; }
+  .controller-label { font-size: 8px; }
+  .modulation-head .controller-label { font-size: 7px; }
+  .mod-spring { min-height: 18px; padding: 2px 4px; font-size: 6px; }
+  .controller-readout { font-size: 9px; }
+  .controller-slider { width: 32px; min-height: 70px; }
+}
