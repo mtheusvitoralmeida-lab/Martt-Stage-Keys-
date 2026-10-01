@@ -989,6 +989,22 @@ const TAB_LABELS: { id: TabId; label: string }[] = [
 
 const root = document.getElementById("martt-root") ?? document.body;
 
+function syncViewportLayout(): void {
+  const viewport = window.visualViewport;
+  const width = Math.round(viewport?.width ?? window.innerWidth);
+  const height = Math.round(viewport?.height ?? window.innerHeight);
+  const shortSide = Math.min(width, height);
+  const device = shortSide <= 600 ? "phone" : shortSide <= 1024 ? "tablet" : "desktop";
+  root.dataset.device = device;
+  root.dataset.orientation = width >= height ? "landscape" : "portrait";
+  root.style.setProperty("--viewport-width", `${width}px`);
+  root.style.setProperty("--viewport-height", `${height}px`);
+  root.style.setProperty("--viewport-density", String(window.devicePixelRatio || 1));
+}
+syncViewportLayout();
+window.addEventListener("resize", syncViewportLayout, { passive: true });
+window.visualViewport?.addEventListener("resize", syncViewportLayout, { passive: true });
+
 const app = h("div", "app");
 const topbar = h("header", "topbar");
 const brand = h("div", "brand");

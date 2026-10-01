@@ -1,82 +1,51 @@
 
 
-/* Mobile stage layout: controllers stay large enough to touch while the entire
-   keyboard footer remains inside the phone viewport in landscape. */
-@media (orientation: landscape) and (max-width: 760px) {
-  .keyboard-footer {
-    height: 46vh;
-    min-height: 150px;
-    max-height: 220px;
-  }
-  .kbd-toolbar {
-    min-height: 29px;
-    height: 29px;
-    padding: 3px 6px;
-    gap: 4px;
-  }
-  .kbd-toolbar .btn {
-    min-height: 23px;
-    padding: 3px 6px;
-    font-size: 8px;
-  }
-  .kbd-range, .kbd-split { font-size: 8px; }
-  .social-credit { display: none; }
-  .octave-rail {
-    min-height: 29px;
-    height: 29px;
-    padding: 3px 6px;
-    gap: 4px;
-  }
-  .octave-button {
-    min-width: 32px;
-    min-height: 22px;
-    padding: 2px 4px;
-    font-size: 8px;
-  }
-  .octave-label, .octave-hint { font-size: 7px; }
-  .keyboard-stage {
-    gap: 5px;
-    padding: 5px 6px 7px;
-  }
-  .controller-dock {
-    flex: 0 0 132px;
-    gap: 9px;
-    padding: 6px 6px;
-  }
-  .performance-controller {
-    min-width: 52px;
-    gap: 4px;
-  }
-  .controller-readout { min-width: 44px; font-size: 10px; }
-  .controller-slider {
-    width: 44px;
-    min-height: 96px;
-  }
-  .performance-controller > .controller-label {
-    min-height: 15px;
-    font-size: 8px;
-  }
-  .mod-spring {
-    min-height: 20px;
-    padding: 2px 4px;
-    font-size: 7px;
+/* Adaptação automática ao dispositivo: viewport dinâmica, notch e barras do sistema. */
+#martt-root {
+  width: 100%;
+  height: var(--viewport-height, 100dvh);
+  min-height: 100dvh;
+  overflow: hidden;
+}
+#martt-root .app {
+  width: 100%;
+  height: 100%;
+  min-height: 100dvh;
+  padding-top: env(safe-area-inset-top, 0px);
+  padding-right: env(safe-area-inset-right, 0px);
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+  padding-left: env(safe-area-inset-left, 0px);
+}
+@supports not (height: 100dvh) {
+  #martt-root, #martt-root .app {
+    height: 100vh;
+    min-height: 100vh;
   }
 }
 
-@media (orientation: landscape) and (max-width: 760px) and (max-height: 400px) {
-  .keyboard-footer {
-    height: 50vh;
-    min-height: 140px;
-    max-height: 205px;
-  }
-  .controller-dock {
-    flex-basis: 122px;
-    gap: 7px;
-    padding: 5px 4px;
-  }
-  .performance-controller { min-width: 48px; }
-  .controller-slider {
-    width: 40px;
-    min-height: 86px;
-  }
+/* Margens laterais proporcionais, sem bordas gigantes em telas compactas. */
+#martt-root[data-device="phone"] .topbar,
+#martt-root[data-device="phone"] .tabbar,
+#martt-root[data-device="phone"] .workspace {
+  padding-left: clamp(5px, 1.6vw, 10px);
+  padding-right: clamp(5px, 1.6vw, 10px);
+}
+#martt-root[data-device="tablet"] .workspace {
+  padding-left: clamp(10px, 2vw, 20px);
+  padding-right: clamp(10px, 2vw, 20px);
+}
+#martt-root[data-device="desktop"] .workspace {
+  padding-left: clamp(14px, 2vw, 28px);
+  padding-right: clamp(14px, 2vw, 28px);
+}
+
+/* Em aparelhos baixos, o rodapé usa a viewport real e não fica escondido
+   atrás da barra do sistema ou do recorte lateral. */
+#martt-root[data-device="phone"][data-orientation="landscape"] .keyboard-footer {
+  height: clamp(150px, 48vh, 240px);
+  min-height: 0;
+  max-height: none;
+}
+#martt-root[data-device="phone"][data-orientation="landscape"] .keyboard-stage {
+  min-height: 0;
 }
