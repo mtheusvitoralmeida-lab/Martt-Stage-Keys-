@@ -1167,8 +1167,12 @@ function updateKbdRange(): void {
 
 store.subscribe((state) => {
   for (const [id, b] of tabButtons) b.classList.toggle("on", state.ui.tab === id);
+  const liveLayout = state.ui.tab === "KEYS" || state.ui.tab === "MIXER" || state.ui.tab === "FX";
+  workspace.classList.toggle("live-layout", liveLayout);
   for (const [id, panel] of Object.entries(panels)) {
-    const visible = state.ui.tab === (id as TabId);
+    const visible = liveLayout
+      ? id === "KEYS" || id === "MIXER" || id === "FX"
+      : state.ui.tab === (id as TabId);
     panel.el.classList.toggle("visible", visible);
     if (visible) panel.refresh(state);
   }

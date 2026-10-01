@@ -414,7 +414,7 @@ export function buildFxPanel(deps: PanelDeps): Panel {
   }
 
   // BAND EQ
-  const eqSec = section("BAND EQ");
+  const eqSec = section("FILTER / BAND EQ");
   const eqOn = toggleButton("ON", () => deps.actions.setEq({ on: !eqGet(lastState!) }), "mini");
   eqSec.querySelector(".section-head")!.appendChild(eqOn);
   toggles.push({ btn: eqOn, get: (s) => s.preset.eq.on });
@@ -491,7 +491,7 @@ export function buildFxPanel(deps: PanelDeps): Panel {
   eqSec.appendChild(eqGrid);
 
   // COMPRESSOR
-  const compSec = section("COMPRESSOR");
+  const compSec = section("AMP ENVELOPE / COMPRESSOR");
   const compOn = toggleButton("ON", () => deps.actions.setComp({ on: !compGet(lastState!) }), "mini");
   compSec.querySelector(".section-head")!.appendChild(compOn);
   toggles.push({ btn: compOn, get: (s) => s.preset.comp.on });
@@ -554,7 +554,7 @@ export function buildFxPanel(deps: PanelDeps): Panel {
   compSec.appendChild(compGrid);
 
   // REVERB
-  const revSec = section("REVERB");
+  const revSec = section("SPACE / REVERB");
   const revOn = toggleButton("ON", () => deps.actions.setReverb({ on: !revGet(lastState!) }), "mini");
   revSec.querySelector(".section-head")!.appendChild(revOn);
   toggles.push({ btn: revOn, get: (s) => s.preset.reverb.on });
@@ -603,7 +603,7 @@ export function buildFxPanel(deps: PanelDeps): Panel {
   revSec.appendChild(revGrid);
 
   // DELAY
-  const delaySec = section("DELAY");
+  const delaySec = section("TIME / DELAY");
   const delayOn = toggleButton("ON", () => deps.actions.setDelay({ on: !delayGet(lastState!) }), "mini");
   delaySec.querySelector(".section-head")!.appendChild(delayOn);
   toggles.push({ btn: delayOn, get: (s) => s.preset.delay.on });
@@ -646,7 +646,7 @@ export function buildFxPanel(deps: PanelDeps): Panel {
   delaySec.appendChild(delayGrid);
 
   // CHORUS
-  const chorusSec = section("CHORUS");
+  const chorusSec = section("MOD / CHORUS");
   const chorusOn = toggleButton("ON", () => deps.actions.setChorus({ on: !chorusGet(lastState!) }), "mini");
   chorusSec.querySelector(".section-head")!.appendChild(chorusOn);
   toggles.push({ btn: chorusOn, get: (s) => s.preset.chorus.on });
@@ -696,7 +696,7 @@ export function buildFxPanel(deps: PanelDeps): Panel {
   chorusSec.appendChild(chorusGrid);
 
   // GLIDE
-  const glideSec = section("GLIDE (PORTAMENTO)");
+  const glideSec = section("PITCH / GLIDE");
   const glideOn = toggleButton("ON", () => deps.actions.setGlide({ on: !glideGet(lastState!) }), "mini");
   glideSec.querySelector(".section-head")!.appendChild(glideOn);
   toggles.push({ btn: glideOn, get: (s) => s.preset.glide.on });
