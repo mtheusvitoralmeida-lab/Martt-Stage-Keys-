@@ -1309,6 +1309,25 @@ powerInner.appendChild(powerBtn);
 powerInner.appendChild(
   h("div", "power-hint", "O áudio é iniciado após o primeiro toque (política dos navegadores)."),
 );
+const powerContact = h("div", "power-contact");
+powerContact.appendChild(
+  h("div", "power-contact-title", "Segue minha página e tire suas dúvidas sobre o app"),
+);
+const powerContactLinks = h("div", "power-contact-links");
+const powerInstagram = h("a", "power-contact-link instagram-link", "🔗 Instagram @matheusvitor_keys") as HTMLAnchorElement;
+powerInstagram.href = "https://www.instagram.com/matheusvitor_keys/";
+powerInstagram.target = "_blank";
+powerInstagram.rel = "noreferrer noopener";
+powerInstagram.title = "Abrir Instagram de Matheus Vitor Keys";
+const powerWhatsapp = h("a", "power-contact-link whatsapp-link", "🔗 WhatsApp (45) 9 9940-9441") as HTMLAnchorElement;
+powerWhatsapp.href = "https://wa.me/5545999409441";
+powerWhatsapp.target = "_blank";
+powerWhatsapp.rel = "noreferrer noopener";
+powerWhatsapp.title = "Falar pelo WhatsApp";
+powerContactLinks.appendChild(powerInstagram);
+powerContactLinks.appendChild(powerWhatsapp);
+powerContact.appendChild(powerContactLinks);
+powerInner.appendChild(powerContact);
 power.appendChild(powerInner);
 root.appendChild(power);
 
