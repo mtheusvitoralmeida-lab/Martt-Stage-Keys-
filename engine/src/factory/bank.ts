@@ -46,6 +46,18 @@ export interface FactorySpec {
 /** ------------------------------------------------------------- utilidades */
 
 function pcm(mono: Float32Array, sr: number): PcmBuffer {
+  let peak = 0;
+  let sum = 0;
+  for (let i = 0; i < mono.length; i++) {
+    if (!Number.isFinite(mono[i])) mono[i] = 0;
+    sum += mono[i];
+    peak = Math.max(peak, Math.abs(mono[i]));
+  }
+  const dc = mono.length ? sum / mono.length : 0;
+  const gain = peak > 0.00001 ? Math.min(1, 0.9 / peak) : 1;
+  for (let i = 0; i < mono.length; i++) {
+    mono[i] = Math.max(-0.96, Math.min(0.96, (mono[i] - dc) * gain));
+  }
   return { sampleRate: sr, length: mono.length, channels: [mono] };
 }
 

@@ -181,7 +181,9 @@ async function applyPresetToEngine(preset: PresetData, loadInstruments = true): 
   engine.effects.setEq(preset.eq);
   engine.effects.setComp(preset.comp);
   engine.effects.setReverb(preset.reverb);
-  engine.effects.setDelay(preset.delay);
+  engine.effects.setDelay(
+    preset.factory ? { ...preset.delay, on: false, mix: 0 } : preset.delay,
+  );
   engine.effects.setChorus(preset.chorus);
   for (const part of preset.parts) {
     engine.setPartVolume(part.id, part.volumeDb);

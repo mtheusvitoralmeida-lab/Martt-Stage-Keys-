@@ -82,10 +82,10 @@ export const DEFAULT_REVERB: ReverbState = {
 };
 
 export const DEFAULT_DELAY: DelayState = {
-  on: true,
+  on: false,
   time: 0.34,
   feedback: 0.28,
-  mix: 0.16,
+  mix: 0,
   pingpong: false,
 };
 

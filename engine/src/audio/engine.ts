@@ -386,10 +386,12 @@ export class MarttEngine {
     const ctx = this.ctx;
     const src = ctx.createBufferSource();
     src.buffer = this.audioBuffer(zone.buffer);
-    if (zone.loop && zone.loopEnd > zone.loopStart) {
+    const safeLoopStart = Math.max(0, Math.min(zone.buffer.length - 2, zone.loopStart));
+    const safeLoopEnd = Math.max(safeLoopStart + 2, Math.min(zone.buffer.length, zone.loopEnd));
+    if (zone.loop && safeLoopEnd > safeLoopStart && zone.buffer.length >= 8) {
       src.loop = true;
-      src.loopStart = zone.loopStart / zone.buffer.sampleRate;
-      src.loopEnd = zone.loopEnd / zone.buffer.sampleRate;
+      src.loopStart = safeLoopStart / zone.buffer.sampleRate;
+      src.loopEnd = safeLoopEnd / zone.buffer.sampleRate;
     }
 
     const env = ctx.createGain();
@@ -419,10 +421,12 @@ export class MarttEngine {
     panner.connect(gain);
     gain.connect(p.input);
 
-    const rate = Math.pow(2, (pitch - zone.rootKey + zone.tuneCents / 100) / 12);
+    const rootKey = Number.isFinite(zone.rootKey) ? Math.max(0, Math.min(127, zone.rootKey)) : 60;
+    const tuneCents = Number.isFinite(zone.tuneCents) ? zone.tuneCents : 0;
+    const rate = Math.max(0.03125, Math.min(32, Math.pow(2, (pitch - rootKey + tuneCents / 100) / 12)));
     const glide = this.glideEnabled && p.lastPitch !== null && p.lastPitch !== pitch;
     if (glide && this.glideTime > 0.001) {
-      const fromRate = Math.pow(2, (p.lastPitch! - zone.rootKey + zone.tuneCents / 100) / 12);
+      const fromRate = Math.max(0.03125, Math.min(32, Math.pow(2, (p.lastPitch! - rootKey + tuneCents / 100) / 12)));
       src.playbackRate.setValueAtTime(fromRate, time);
       src.playbackRate.linearRampToValueAtTime(rate, time + this.glideTime);
     } else {

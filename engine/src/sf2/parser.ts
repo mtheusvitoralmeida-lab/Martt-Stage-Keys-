@@ -330,13 +330,16 @@ export function sampleToPcmBuffer(
   const sh = doc.samples[sampleIndex];
   if (!sh) return null;
   const start = Math.max(0, Math.min(doc.pcm.length, sh.start + startOffset));
-  const end = Math.max(start + 1, Math.min(doc.pcm.length, sh.end + endOffset));
+  if (start >= doc.pcm.length) return null;
+  const end = Math.min(doc.pcm.length, Math.max(start + 1, sh.end + endOffset));
   const len = end - start;
+  if (len < 2) return null;
   const mono = new Float32Array(len);
   let peak = 0;
   let sum = 0;
   for (let i = 0; i < len; i++) {
-    const value = doc.pcm[start + i] / 32768;
+    const raw = doc.pcm[start + i];
+    const value = Number.isFinite(raw) ? raw / 32768 : 0;
     mono[i] = value;
     sum += value;
     peak = Math.max(peak, Math.abs(value));
@@ -344,7 +347,9 @@ export function sampleToPcmBuffer(
   // Remove DC e nivela amostras muito baixas sem esmagar a dinâmica original.
   const dc = sum / len;
   const gain = peak > 1e-5 ? Math.min(1.8, 0.84 / peak) : 1;
-  for (let i = 0; i < len; i++) mono[i] = (mono[i] - dc) * gain;
+  for (let i = 0; i < len; i++) {
+    mono[i] = Math.max(-0.98, Math.min(0.98, (mono[i] - dc) * gain));
+  }
   return { sampleRate: sh.sampleRate || doc.sampleRate, length: len, channels: [mono] };
 }
 

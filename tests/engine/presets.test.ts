@@ -18,7 +18,7 @@ describe("Presets — estrutura e valores padrão", () => {
     expect(preset.eq).toEqual(DEFAULT_EQ);
     expect(preset.comp.on).toBe(true);
     expect(preset.reverb.on).toBe(true);
-    expect(preset.delay.on).toBe(true);
+    expect(preset.delay.on).toBe(false);
     expect(preset.chorus.on).toBe(true);
     expect(preset.glide.on).toBe(false);
     expect(preset.midi.mappings).toEqual([]);
@@ -113,6 +113,8 @@ describe("Presets de fábrica", () => {
 
     for (const preset of FACTORY_PRESETS) {
       expect(preset.parts.some((p) => p.instrumentId)).toBe(true);
+      expect(preset.delay.on).toBe(false);
+      expect(preset.delay.mix).toBe(0);
       expect(preset.parts.map((p) => p.id)).toEqual(defaultParts().map((p) => p.id));
     }
   });

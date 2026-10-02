@@ -56,7 +56,11 @@ function preset(
 ): PresetData {
   const p = createPreset(name, id);
   p.factory = true;
+  // Os timbres de fábrica entram sem eco para resposta imediata.
+  // O Delay continua disponível e pode ser ativado manualmente na aba FX.
   mutate(p);
+  p.delay.on = false;
+  p.delay.mix = 0;
   return p;
 }
 
