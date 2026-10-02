@@ -297,17 +297,18 @@ export class MarttEngine {
     const target = audible ? dbToGain(p.volumeDb) : 0;
     const now = this.ctx.currentTime;
     p.input.gain.cancelScheduledValues(now);
-    p.input.gain.setTargetAtTime(target, now, 0.012);
+    // Rampa curta para evitar sensação de atraso ao trocar volume, sem estalos.
+    p.input.gain.setTargetAtTime(target, now, 0.003);
   }
 
   setMasterVolume(db: number): void {
     this.masterVolumeDb = db;
-    this.masterGain.gain.setTargetAtTime(dbToGain(db), this.ctx.currentTime, 0.012);
+    this.masterGain.gain.setTargetAtTime(dbToGain(db), this.ctx.currentTime, 0.003);
   }
 
   setFxReturn(db: number): void {
     this.fxReturnDb = db;
-    this.fxReturn.gain.setTargetAtTime(dbToGain(db), this.ctx.currentTime, 0.012);
+    this.fxReturn.gain.setTargetAtTime(dbToGain(db), this.ctx.currentTime, 0.003);
   }
 
   setFxSend(amount: number): void {
@@ -433,7 +434,9 @@ export class MarttEngine {
       src.playbackRate.setValueAtTime(rate, time);
     }
 
-    const a = Math.max(0.001, zone.attack);
+    // SF2s podem trazer ataques longos; limitamos apenas a entrada para a
+    // primeira amostra soar imediatamente, preservando hold/decay/release.
+    const a = Math.min(0.008, Math.max(0.001, zone.attack));
     const h = Math.max(0, zone.hold);
     const d = Math.max(0.001, zone.decay);
     const s = Math.max(0, Math.min(1, zone.sustain));
