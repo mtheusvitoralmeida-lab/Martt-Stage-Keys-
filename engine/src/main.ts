@@ -6,6 +6,7 @@
 
 import { HostBridge } from "./bridge";
 import { MarttEngine } from "./audio/engine";
+import { identifyChord } from "./audio/chords";
 import { NoteDetector } from "./audio/note-detect";
 import {
   MidiInput,
@@ -64,6 +65,7 @@ const library = new Library();
 const store = new Store();
 
 const midiLog: MidiMonitorEntry[] = [];
+const activeNotes = new Set<number>();
 let midiLogId = 1;
 let midiDevices: { id: string; name: string; manufacturer: string; connected: boolean }[] = [];
 let midiStatus: { available: boolean; error: string | null; sysex: boolean } = {
@@ -208,6 +210,7 @@ async function applyPresetToEngine(preset: PresetData, loadInstruments = true): 
 
 /** Roteia uma nota para as partes que devem tocá-la (layers/split). */
 function routeNoteOn(midi: number, velocity: number): void {
+  activeNotes.add(midi);
   const state = store.get();
   const parts: PartId[] = [];
   for (const part of state.preset.parts) {
@@ -217,14 +220,18 @@ function routeNoteOn(midi: number, velocity: number): void {
     parts.push(part.id);
   }
   if (parts.length > 0) activeRouting.set(midi, parts);
-  store.patchUi({ lastNote: midiToName(midi) });
+  const chord = identifyChord([...activeNotes]);
+  store.patchUi({ lastNote: midiToName(midi), chord });
 }
 
 function routeNoteOff(midi: number): void {
   const parts = activeRouting.get(midi);
-  if (!parts) return;
-  for (const part of parts) engine.noteOff(part, midi);
-  activeRouting.delete(midi);
+  if (parts) {
+    for (const part of parts) engine.noteOff(part, midi);
+    activeRouting.delete(midi);
+  }
+  activeNotes.delete(midi);
+  store.patchUi({ chord: identifyChord([...activeNotes]) });
 }
 
 function setSustain(on: boolean): void {
@@ -352,6 +359,8 @@ function handleCc(cc: number, value: number): void {
     case 123:
       engine.panic();
       activeRouting.clear();
+      activeNotes.clear();
+      store.patchUi({ chord: identifyChord([]) });
       break;
     default:
       break;
@@ -494,6 +503,8 @@ function resetToDefaults(): void {
     sceneThemeButton.title = "Mudar cenário: preto, azul, vermelho, branco ou verde";
   }
   activeRouting.clear();
+  activeNotes.clear();
+  store.patchUi({ chord: identifyChord([]) });
   sustainOn = false;
   expression = 1;
   modValue = 0;
@@ -820,6 +831,8 @@ const panelDeps: PanelDeps = {
     panic() {
       engine.panic();
       activeRouting.clear();
+      activeNotes.clear();
+      store.patchUi({ chord: identifyChord([]) });
       keyboard.clearHighlights();
       toast("PANIC");
     },
@@ -1124,11 +1137,18 @@ const octUp = h("button", "btn step", "OCT +");
 const kbdRange = h("div", "kbd-range", "C3 – C5");
 const sustainLed = h("button", "btn led", "SUSTAIN");
 const splitLed = h("div", "kbd-split", "SPLIT C4");
-const socialCredit = h("a", "social-credit", "@matheusvitor_keys") as HTMLAnchorElement;
+const socialContact = h("div", "social-contact");
+socialContact.appendChild(h("span", "social-message", "Segue minha página e tire suas dúvidas sobre o app:"));
+const socialCredit = h("a", "social-credit", "Instagram @matheusvitor_keys") as HTMLAnchorElement;
 socialCredit.href = "https://www.instagram.com/matheusvitor_keys/";
 socialCredit.target = "_blank";
 socialCredit.rel = "noreferrer noopener";
 socialCredit.title = "Instagram de Matheus Vitor Keys";
+const whatsappCredit = h("a", "social-credit whatsapp-credit", "WhatsApp (45) 9 9940-9441") as HTMLAnchorElement;
+whatsappCredit.href = "https://wa.me/5545999409441";
+whatsappCredit.target = "_blank";
+whatsappCredit.rel = "noreferrer noopener";
+whatsappCredit.title = "Falar pelo WhatsApp";
 octDown.type = "button";
 octUp.type = "button";
 sustainLed.type = "button";
@@ -1140,8 +1160,10 @@ kbdToolbar.appendChild(kbdRange);
 kbdToolbar.appendChild(octUp);
 kbdToolbar.appendChild(sustainLed);
 kbdToolbar.appendChild(splitLed);
-kbdToolbar.appendChild(socialCredit);
-keyboardFooter.appendChild(kbdToolbar);
+  keyboardFooter.appendChild(kbdToolbar);
+  socialContact.appendChild(socialCredit);
+  socialContact.appendChild(whatsappCredit);
+  keyboardFooter.appendChild(socialContact);
 
 // Navegação rápida por regiões de oitava: a faixa pode ser rolada horizontalmente.
 const octaveRail = h("div", "octave-rail");

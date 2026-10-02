@@ -28,6 +28,13 @@ export interface NoteDetectUi {
   level: number;
 }
 
+export interface ChordUi {
+  name: string;
+  notes: string;
+  degrees: string;
+  alternatives: string[];
+}
+
 export interface UiState {
   tab: TabId;
   /** nota mais grave visível no teclado virtual */
@@ -43,6 +50,8 @@ export interface UiState {
   meterTick: number;
   /** última nota tocada (display digital) */
   lastNote: string;
+  /** acorde formado pelas notas pressionadas */
+  chord: ChordUi;
   /** aviso curto exibido no display */
   toast: string;
 }
@@ -164,6 +173,7 @@ export function createInitialState(): AppState {
       presetSearch: "",
       meterTick: 0,
       lastNote: "--",
+      chord: { name: "Acorde não identificado", notes: "—", degrees: "—", alternatives: [] },
       toast: "",
     },
   };
@@ -179,7 +189,7 @@ export class Store {
     this.state = {
       preset: initial?.preset ?? base.preset,
       master: initial?.master ?? base.master,
-      ui: initial?.ui ?? base.ui,
+      ui: { ...base.ui, ...(initial?.ui ?? {}) },
     };
   }
 

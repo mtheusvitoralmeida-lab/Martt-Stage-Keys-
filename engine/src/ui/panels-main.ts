@@ -121,15 +121,24 @@ export function buildKeysPanel(deps: PanelDeps): Panel {
   const display = h("div", "digital-display");
   const displayTop = h("div", "display-row");
   const presetName = h("span", "display-preset", "STAGE PIANO");
-  const noteName = h("span", "display-note", "--");
+  const chordName = h("div", "chord-name", "Acorde não identificado");
+  const chordNotes = h("div", "chord-notes", "—");
+  const chordDegrees = h("div", "chord-degrees", "—");
+  const chordAlternatives = h("div", "chord-alternatives", "");
   displayTop.appendChild(presetName);
-  displayTop.appendChild(noteName);
+  displayTop.appendChild(h("span", "display-note", "CHORD ID"));
+  const chordFocus = h("div", "chord-focus");
+  chordFocus.appendChild(chordName);
+  chordFocus.appendChild(chordNotes);
+  chordFocus.appendChild(chordDegrees);
+  chordFocus.appendChild(chordAlternatives);
   const displayBottom = h("div", "display-row small");
   const partInfo = h("span", "display-part", "PIANO");
   const statusText = h("span", "display-status", "PRONTO");
   displayBottom.appendChild(partInfo);
   displayBottom.appendChild(statusText);
   display.appendChild(displayTop);
+  display.appendChild(chordFocus);
   display.appendChild(displayBottom);
   // Barra de palco: salvar e editar sem sair da tela de performance.
   const setActions = h("div", "set-actions");
@@ -276,7 +285,12 @@ export function buildKeysPanel(deps: PanelDeps): Panel {
       lastState = state;
       const active = state.preset.parts.find((p) => p.id === state.ui.activePart);
       presetName.textContent = state.preset.name.toUpperCase();
-      noteName.textContent = state.ui.lastNote;
+      chordName.textContent = state.ui.chord.name;
+      chordNotes.textContent = state.ui.chord.notes;
+      chordDegrees.textContent = state.ui.chord.degrees;
+      chordAlternatives.textContent = state.ui.chord.alternatives.length
+        ? `Alternativas: ${state.ui.chord.alternatives.join(" · ")}`
+        : "";
       partInfo.textContent = `${state.ui.activePart} · ${deps.getInstrumentName(state.ui.activePart)}`;
       statusText.textContent = state.ui.busy ?? state.ui.status;
       kbOct.refresh();

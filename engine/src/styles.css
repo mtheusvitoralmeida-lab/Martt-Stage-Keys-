@@ -439,6 +439,41 @@ body {
   text-align: right;
 }
 
+.chord-focus {
+  min-height: 92px;
+  padding: 7px 4px 5px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  text-align: center;
+  border-top: 1px solid rgba(124, 255, 155, 0.14);
+  border-bottom: 1px solid rgba(124, 255, 155, 0.14);
+}
+.chord-name {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--mono);
+  font-size: clamp(30px, 5.2vw, 58px);
+  line-height: 1;
+  font-weight: 900;
+  letter-spacing: 0.015em;
+  color: var(--display);
+  text-shadow: 0 0 14px rgba(124, 255, 155, 0.62), 0 0 30px rgba(124, 255, 155, 0.2);
+}
+.chord-notes,
+.chord-degrees {
+  font-family: var(--mono);
+  font-size: clamp(11px, 1.55vw, 16px);
+  letter-spacing: 0.09em;
+  color: var(--accent);
+}
+.chord-degrees { color: var(--accent-dim); font-size: clamp(10px, 1.3vw, 13px); }
+.chord-alternatives { min-height: 11px; font-size: 9px; color: var(--muted); }
+
 .display-part,
 .display-status {
   font-family: var(--mono);
@@ -1318,7 +1353,6 @@ body {
   letter-spacing: 0.08em;
 }
 .social-credit {
-  margin-left: auto;
   color: #6f9b7a;
   font-family: var(--mono);
   font-size: 8px;
@@ -1328,6 +1362,21 @@ body {
   text-decoration: none;
   transition: color .15s ease, opacity .15s ease;
 }
+.social-contact {
+  min-height: 24px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 5px 10px;
+  padding: 3px 8px;
+  border-bottom: 1px solid rgba(124, 255, 155, 0.1);
+  background: rgba(3, 11, 7, 0.78);
+  font-family: var(--mono);
+  font-size: 8px;
+}
+.social-message { color: var(--muted); letter-spacing: .03em; }
+.whatsapp-credit { color: #81d69a; }
 .social-credit:hover,
 .social-credit:focus-visible {
   color: var(--accent);
@@ -2004,7 +2053,8 @@ body.learning .btn {
     font-size: 8px;
   }
   .kbd-range, .kbd-split { font-size: 8px; }
-  .social-credit { display: none; }
+  .social-contact { min-height: 22px; padding: 2px 4px; gap: 3px 7px; font-size: 7px; }
+  .social-message { display: none; }
   .octave-rail {
     min-height: 29px;
     height: 29px;
