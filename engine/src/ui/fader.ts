@@ -15,6 +15,8 @@ export interface FaderOptions {
   db: number;
   onInput: (db: number) => void;
   onLearn?: (id: FaderId) => void;
+  /** ação contextual do toque longo; substitui MIDI Learn quando informada */
+  onLongPress?: () => void;
   onHaptic?: (kind: "light" | "medium" | "heavy") => void;
   /** nível real da parte (0..1) para o medidor lateral */
   getMeter?: () => number;
@@ -26,6 +28,7 @@ export interface FaderOptions {
 export interface FaderHandle {
   el: HTMLElement;
   setDb(db: number): void;
+  setLabel(label: string): void;
   getDb(): number;
   setLearn(active: boolean): void;
   tick(): void;
@@ -135,12 +138,13 @@ export function createFader(options: FaderOptions): FaderHandle {
     }
     el.classList.add("dragging");
 
-    if (options.onLearn) {
+    if (options.onLearn || options.onLongPress) {
       longPressTimer = setTimeout(() => {
         longPressTimer = null;
         dragging = false;
         el.classList.remove("dragging");
-        options.onLearn?.(options.id);
+        if (options.onLongPress) options.onLongPress();
+        else options.onLearn?.(options.id);
       }, 650) as unknown as number;
     }
   });
@@ -191,6 +195,10 @@ export function createFader(options: FaderOptions): FaderHandle {
     setDb(next: number): void {
       db = clamp(next, -60, 6);
       render();
+    },
+    setLabel(label: string): void {
+      name.textContent = label;
+      name.title = label;
     },
     getDb(): number {
       return db;

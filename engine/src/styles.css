@@ -1676,6 +1676,28 @@ body.learning .btn {
 .fader-cap { width: 44px; height: 24px; background: linear-gradient(180deg, #65737a 0%, #303b40 38%, #11191d 100%); }
 .fader-readout { font-size: 11px; font-weight: 700; text-shadow: 0 0 8px rgba(124,255,155,.22); }
 .fader-name { color: #c0ccc8; font-size: 9px; }
+.fader-sound-picker {
+  position: absolute;
+  z-index: 12;
+  inset: 8px;
+  display: none;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+  border: 1px solid var(--accent-dim);
+  border-radius: 10px;
+  background: linear-gradient(145deg, #14251a, #06100a 82%);
+  box-shadow: 0 12px 30px rgba(0,0,0,.55), inset 0 1px 0 rgba(255,255,255,.06);
+}
+.panel-mixer { position: relative; }
+.fader-sound-picker.visible { display: flex; }
+.fader-picker-title { color: var(--display); font: 800 12px var(--mono); letter-spacing: .08em; }
+.fader-picker-subtitle { color: var(--muted); font-size: 9px; }
+.fader-picker-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(135px, 1fr)); gap: 6px; overflow-y: auto; min-height: 0; }
+.fader-picker-item { display: flex; flex-direction: column; gap: 3px; min-height: 42px; padding: 7px 8px; border: 1px solid #294832; border-radius: 6px; background: #0a160e; color: var(--text); text-align: left; cursor: pointer; }
+.fader-picker-item:hover, .fader-picker-item:focus-visible { border-color: var(--accent); background: #12271a; outline: none; }
+.fader-picker-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--accent); font: 800 10px var(--mono); }
+.fader-picker-meta { color: var(--muted); font: 8px var(--mono); letter-spacing: .05em; }
 .knob { padding: 7px 4px 8px; border: 1px solid transparent; border-radius: 8px; }
 .knob:hover, .knob.dragging { border-color: rgba(124,255,155,.24); background: rgba(124,255,155,.035); }
 .knob-svg { filter: drop-shadow(0 4px 8px rgba(0,0,0,.8)); }
@@ -2278,6 +2300,14 @@ body.learning .btn {
 }
 @media (orientation: landscape) and (max-width: 760px) {
   .scene-theme-button { max-width: 78px; overflow: hidden; text-overflow: ellipsis; }
+}
+
+/* Teclas um pouco mais compactas: sobra espaço para os controles superiores. */
+@media (orientation: landscape) and (min-width: 761px) {
+  .keyboard-footer { height: 34vh; min-height: 205px; }
+}
+@media (orientation: landscape) and (max-width: 760px) {
+  .keyboard-footer { height: clamp(138px, 43vh, 220px); }
 }
 
 @media (max-width: 600px) {

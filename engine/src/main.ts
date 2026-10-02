@@ -904,6 +904,10 @@ const panelDeps: PanelDeps = {
       // mantém a parte selecionada e abre diretamente o browser de timbres
       store.patchUi({ tab: "SOUND", status: `EDITANDO ${store.get().ui.activePart}` });
     },
+    assignInstrument(part, itemId) {
+      store.patchUi({ activePart: part });
+      void assignInstrumentToPart(part, itemId);
+    },
     sustainOn() {
       return sustainOn;
     },
@@ -922,6 +926,13 @@ const panelDeps: PanelDeps = {
     if (!p?.instrumentId) return "sem som";
     return library.get(p.instrumentId)?.name ?? "—";
   },
+  getSoundOptions: () =>
+    library.list().map((item) => ({
+      id: item.id,
+      name: item.name,
+      category: item.category,
+      source: item.source,
+    })),
   getPerformance: () => {
     const state = store.get();
     const active = state.preset.parts.find((x) => x.id === state.ui.activePart);

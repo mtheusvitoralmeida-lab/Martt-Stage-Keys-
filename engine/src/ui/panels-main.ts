@@ -44,6 +44,7 @@ export interface PanelActions {
   overwritePreset(): void;
   savePresetAs(): void;
   editActiveTimbre(): void;
+  assignInstrument(part: PartId, itemId: string): void;
   sustainOn(): boolean;
   haptic(kind: "light" | "medium" | "heavy"): void;
 }
@@ -60,6 +61,7 @@ export interface PanelDeps {
   getMasterPeak(): [number, number];
   getGainReduction(): number;
   getInstrumentName(part: PartId): string;
+  getSoundOptions(): { id: string; name: string; category: string; source: string }[];
   /** valores reais de performance usados pelos leitores da aba KEYS */
   getPerformance(): { keyboardBase: number; octave: number; transpose: number };
 }
@@ -331,13 +333,40 @@ export function buildMixerPanel(deps: PanelDeps): Panel {
   const hint = h(
     "div",
     "hint",
-    "Arraste o cursor para cima/baixo. Toque duplo = 0 dB. Toque longo = MIDI LEARN.",
+    "Arraste para controlar o volume. Toque duplo = 0 dB. Toque longo em um fader de timbre = escolher som; MASTER/FX = MIDI LEARN.",
   );
   const strip = h("div", "fader-strip");
   const faders = new Map<FaderId, FaderHandle>();
   const panControls = new Map<PartId, HTMLInputElement>();
   const muteButtons = new Map<PartId, HTMLButtonElement>();
   const soloButtons = new Map<PartId, HTMLButtonElement>();
+  const picker = h("div", "fader-sound-picker");
+  const pickerTitle = h("div", "fader-picker-title", "ESCOLHER TIMBRE DO FADER");
+  const pickerSubtitle = h("div", "fader-picker-subtitle", "Toque em um timbre para carregar nesta parte");
+  const pickerList = h("div", "fader-picker-list");
+  const pickerClose = toggleButton("FECHAR", () => picker.classList.remove("visible"), "mini");
+  picker.appendChild(pickerTitle);
+  picker.appendChild(pickerSubtitle);
+  picker.appendChild(pickerList);
+  picker.appendChild(pickerClose);
+  let pickerPart: PartId | null = null;
+  function openPicker(part: PartId): void {
+    pickerPart = part;
+    pickerTitle.textContent = `TIMBRE DO FADER · ${part}`;
+    pickerList.textContent = "";
+    for (const item of deps.getSoundOptions()) {
+      const btn = h("button", "fader-picker-item");
+      btn.type = "button";
+      btn.appendChild(h("strong", "fader-picker-name", item.name));
+      btn.appendChild(h("span", "fader-picker-meta", `${item.category} · ${item.source === "sf2" ? "SF2" : "FACTORY"}`));
+      btn.addEventListener("click", () => {
+        if (pickerPart) deps.actions.assignInstrument(pickerPart, item.id);
+        picker.classList.remove("visible");
+      });
+      pickerList.appendChild(btn);
+    }
+    picker.classList.add("visible");
+  }
 
   for (const id of FADER_IDS) {
     const isPart = (PART_IDS as readonly string[]).includes(id);
@@ -374,7 +403,9 @@ export function buildMixerPanel(deps: PanelDeps): Panel {
       footer,
       getMeter: isPart ? () => deps.getPartPeak(id as PartId) : undefined,
       onInput: (db) => deps.actions.setFader(id, db),
-      onLearn: () => deps.actions.beginLearn(target),
+      onLongPress: isPart
+        ? () => openPicker(id as PartId)
+        : () => deps.actions.beginLearn(target),
       onHaptic: (kind) => deps.actions.haptic(kind),
     });
     faders.set(id, fader);
@@ -383,6 +414,7 @@ export function buildMixerPanel(deps: PanelDeps): Panel {
 
   el.appendChild(hint);
   el.appendChild(strip);
+  el.appendChild(picker);
 
   return {
     el,
@@ -398,6 +430,9 @@ export function buildMixerPanel(deps: PanelDeps): Panel {
               ? state.master.fxDb
               : (state.preset.parts.find((p) => p.id === id)?.volumeDb ?? -6);
         fader.setDb(db);
+        if ((PART_IDS as readonly string[]).includes(id)) {
+          fader.setLabel(deps.getInstrumentName(id as PartId));
+        }
       }
       for (const part of PART_IDS) {
         const p = state.preset.parts.find((x) => x.id === part);
