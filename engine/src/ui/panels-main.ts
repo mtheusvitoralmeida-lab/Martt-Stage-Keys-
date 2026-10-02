@@ -123,9 +123,9 @@ export function buildKeysPanel(deps: PanelDeps): Panel {
   const display = h("div", "digital-display");
   const displayTop = h("div", "display-row");
   const presetName = h("span", "display-preset", "STAGE PIANO");
-  const chordName = h("div", "chord-name", "Acorde não identificado");
-  const chordNotes = h("div", "chord-notes", "—");
-  const chordDegrees = h("div", "chord-degrees", "—");
+  const chordName = h("div", "chord-name", "");
+  const chordNotes = h("div", "chord-notes", "");
+  const chordDegrees = h("div", "chord-degrees", "");
   const chordAlternatives = h("div", "chord-alternatives", "");
   displayTop.appendChild(presetName);
   displayTop.appendChild(h("span", "display-note", "CHORD ID"));

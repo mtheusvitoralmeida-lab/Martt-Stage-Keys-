@@ -23,6 +23,7 @@ describe("Identificador de acordes", () => {
   });
 
   it("não inventa acorde com informação insuficiente", () => {
-    expect(identifyChord([60, 67]).name).toBe("Acorde não identificado");
+    expect(identifyChord([60, 67]).name).toBe("");
+    expect(identifyChord([60, 67]).degrees).toBe("");
   });
 });

@@ -173,7 +173,7 @@ export function createInitialState(): AppState {
       presetSearch: "",
       meterTick: 0,
       lastNote: "--",
-      chord: { name: "Acorde não identificado", notes: "—", degrees: "—", alternatives: [] },
+      chord: { name: "", notes: "", degrees: "", alternatives: [] },
       toast: "",
     },
   };

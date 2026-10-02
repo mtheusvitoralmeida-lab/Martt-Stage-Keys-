@@ -1399,7 +1399,28 @@ body {
 .key {
   position: absolute;
   top: 0;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
 }
+.key-note-label {
+  position: relative;
+  z-index: 3;
+  margin-bottom: 7px;
+  color: rgba(8, 20, 13, 0.78);
+  font: 700 clamp(8px, 1.05vw, 13px) var(--mono);
+  letter-spacing: .02em;
+  pointer-events: none;
+  user-select: none;
+}
+.key.black .key-note-label {
+  align-self: flex-end;
+  margin-bottom: 4px;
+  color: rgba(220, 255, 228, .78);
+  font-size: clamp(6px, .72vw, 9px);
+}
+.key.down .key-note-label { color: #06170d; text-shadow: 0 0 5px rgba(255,255,255,.4); }
+.key.black.down .key-note-label { color: #eaffef; }
 
 .key.white {
   bottom: 0;

@@ -55,7 +55,7 @@ export function identifyChord(activeMidi: number[]): ChordResult {
   const notes = [...new Set(activeMidi.map((n) => Math.round(n)))].sort((a, b) => a - b);
   const secondaryNotes = noteNames(notes);
   if (notes.length < 3) {
-    return { name: "Acorde não identificado", notes: secondaryNotes || "—", degrees: "—", alternatives: [], root: null };
+    return { name: "", notes: secondaryNotes, degrees: "", alternatives: [], root: null };
   }
 
   const pcs = [...new Set(notes.map(pc))];
@@ -71,7 +71,7 @@ export function identifyChord(activeMidi: number[]): ChordResult {
   // Para voicings com tensão omitida, aceita a melhor forma que contenha todas as notas tocadas.
   const matches = exact.length ? exact : findSubsetMatches(pcs);
   if (!matches.length) {
-    return { name: "Acorde não identificado", notes: secondaryNotes, degrees: "—", alternatives: [], root: null };
+    return { name: "", notes: secondaryNotes, degrees: "", alternatives: [], root: null };
   }
   matches.sort((a, b) => b.score - a.score);
   const best = matches[0];
