@@ -1148,18 +1148,9 @@ const octUp = h("button", "btn step", "OCT +");
 const kbdRange = h("div", "kbd-range", "C3 – C5");
 const sustainLed = h("button", "btn led", "SUSTAIN");
 const splitLed = h("div", "kbd-split", "SPLIT C4");
-const socialContact = h("div", "social-contact");
-socialContact.appendChild(h("span", "social-message", "Segue minha página e tire suas dúvidas sobre o app:"));
-const socialCredit = h("a", "social-credit", "Instagram @matheusvitor_keys") as HTMLAnchorElement;
-socialCredit.href = "https://www.instagram.com/matheusvitor_keys/";
-socialCredit.target = "_blank";
-socialCredit.rel = "noreferrer noopener";
-socialCredit.title = "Instagram de Matheus Vitor Keys";
-const whatsappCredit = h("a", "social-credit whatsapp-credit", "WhatsApp (45) 9 9940-9441") as HTMLAnchorElement;
-whatsappCredit.href = "https://wa.me/5545999409441";
-whatsappCredit.target = "_blank";
-whatsappCredit.rel = "noreferrer noopener";
-whatsappCredit.title = "Falar pelo WhatsApp";
+const exposureToggle = h("button", "btn exposure-toggle", "⛶ EXPANDIR") as HTMLButtonElement;
+exposureToggle.type = "button";
+exposureToggle.title = "Expandir ou recolher teclado, Pitch Bend e Modulation";
 octDown.type = "button";
 octUp.type = "button";
 sustainLed.type = "button";
@@ -1171,10 +1162,13 @@ kbdToolbar.appendChild(kbdRange);
 kbdToolbar.appendChild(octUp);
 kbdToolbar.appendChild(sustainLed);
 kbdToolbar.appendChild(splitLed);
+  kbdToolbar.appendChild(exposureToggle);
   keyboardFooter.appendChild(kbdToolbar);
-  socialContact.appendChild(socialCredit);
-  socialContact.appendChild(whatsappCredit);
-  keyboardFooter.appendChild(socialContact);
+  exposureToggle.addEventListener("click", () => {
+    const exposed = keyboardFooter.classList.toggle("controls-exposed");
+    exposureToggle.classList.toggle("on", exposed);
+    exposureToggle.textContent = exposed ? "⛶ RECOLHER" : "⛶ EXPANDIR";
+  });
 
 // Navegação rápida por regiões de oitava: a faixa pode ser rolada horizontalmente.
 const octaveRail = h("div", "octave-rail");

@@ -74,7 +74,6 @@ export function createKeyboard(options: KeyboardOptions): KeyboardHandle {
       key.style.left = `${whiteIndex * whiteWidth}px`;
       key.style.width = `${whiteWidth}px`;
       key.dataset.midi = String(w);
-      key.appendChild(h("span", "key-note-label", midiToName(w)));
       keysLayer.appendChild(key);
       rects.push({ midi: w, x: whiteIndex * whiteWidth, w: whiteWidth, black: false });
       whiteIndex++;
@@ -92,7 +91,6 @@ export function createKeyboard(options: KeyboardOptions): KeyboardHandle {
         key.style.left = `${center - bw / 2}px`;
         key.style.width = `${bw}px`;
         key.dataset.midi = String(next);
-        key.appendChild(h("span", "key-note-label", midiToName(next)));
         keysLayer.appendChild(key);
         rects.push({ midi: next, x: center - bw / 2, w: bw, black: true });
       }
