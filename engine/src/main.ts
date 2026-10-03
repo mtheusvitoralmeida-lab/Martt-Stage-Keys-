@@ -1148,9 +1148,6 @@ const octUp = h("button", "btn step", "OCT +");
 const kbdRange = h("div", "kbd-range", "C3 – C5");
 const sustainLed = h("button", "btn led", "SUSTAIN");
 const splitLed = h("div", "kbd-split", "SPLIT C4");
-const exposureToggle = h("button", "btn exposure-toggle", "⛶ EXPANDIR") as HTMLButtonElement;
-exposureToggle.type = "button";
-exposureToggle.title = "Expandir ou recolher teclado, Pitch Bend e Modulation";
 octDown.type = "button";
 octUp.type = "button";
 sustainLed.type = "button";
@@ -1162,13 +1159,7 @@ kbdToolbar.appendChild(kbdRange);
 kbdToolbar.appendChild(octUp);
 kbdToolbar.appendChild(sustainLed);
 kbdToolbar.appendChild(splitLed);
-  kbdToolbar.appendChild(exposureToggle);
-  keyboardFooter.appendChild(kbdToolbar);
-  exposureToggle.addEventListener("click", () => {
-    const exposed = keyboardFooter.classList.toggle("controls-exposed");
-    exposureToggle.classList.toggle("on", exposed);
-    exposureToggle.textContent = exposed ? "⛶ RECOLHER" : "⛶ EXPANDIR";
-  });
+keyboardFooter.appendChild(kbdToolbar);
 
 // Navegação rápida por regiões de oitava: a faixa pode ser rolada horizontalmente.
 const octaveRail = h("div", "octave-rail");
@@ -1291,6 +1282,25 @@ app.appendChild(topbar);
 app.appendChild(tabbar);
 app.appendChild(workspace);
 app.appendChild(keyboardFooter);
+
+const screenModeDock = h("div", "screen-mode-dock");
+const keyboardPageButton = h("button", "screen-mode-button keyboard-page-button", "⌨") as HTMLButtonElement;
+keyboardPageButton.type = "button";
+keyboardPageButton.title = "Abrir tela do teclado, Pitch Bend e Modulation";
+keyboardPageButton.setAttribute("aria-label", keyboardPageButton.title);
+const presetsPageButton = h("button", "screen-mode-button presets-page-button", "↩") as HTMLButtonElement;
+presetsPageButton.type = "button";
+presetsPageButton.title = "Voltar para presets e efeitos";
+presetsPageButton.setAttribute("aria-label", presetsPageButton.title);
+screenModeDock.appendChild(keyboardPageButton);
+screenModeDock.appendChild(presetsPageButton);
+app.appendChild(screenModeDock);
+keyboardPageButton.addEventListener("click", () => {
+  app.classList.add("keyboard-page");
+});
+presetsPageButton.addEventListener("click", () => {
+  app.classList.remove("keyboard-page");
+});
 
 translateDom(app, getLanguage());
 root.appendChild(app);

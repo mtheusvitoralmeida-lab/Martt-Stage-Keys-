@@ -1497,6 +1497,62 @@ body {
   .keyboard-footer.controls-exposed .controller-dock { flex-basis: 132px; }
 }
 
+/* Navegação entre a tela de presets/efeitos e a tela dedicada do teclado. */
+.screen-mode-dock {
+  position: fixed;
+  z-index: 40;
+  top: max(8px, env(safe-area-inset-top, 0px));
+  right: max(8px, env(safe-area-inset-right, 0px));
+  display: flex;
+  gap: 5px;
+  padding: 4px;
+  border: 1px solid rgba(124, 255, 155, .24);
+  border-radius: 9px;
+  background: rgba(4, 10, 7, .88);
+  box-shadow: 0 5px 18px rgba(0,0,0,.35);
+  backdrop-filter: blur(8px);
+}
+.screen-mode-button {
+  display: grid;
+  width: 32px;
+  height: 29px;
+  place-items: center;
+  padding: 0;
+  border: 1px solid #294832;
+  border-radius: 6px;
+  background: #0b170e;
+  color: var(--accent);
+  font-family: var(--sans);
+  font-size: 20px;
+  line-height: 1;
+  cursor: pointer;
+}
+.screen-mode-button:hover,
+.screen-mode-button:focus-visible {
+  border-color: var(--accent);
+  background: rgba(124, 255, 155, .16);
+  outline: none;
+}
+.presets-page-button { display: none; }
+.app.keyboard-page .topbar,
+.app.keyboard-page .tabbar,
+.app.keyboard-page .workspace { display: none; }
+.app.keyboard-page .keyboard-footer {
+  margin-top: auto;
+  margin-bottom: auto;
+  width: 100%;
+}
+.app.keyboard-page .keyboard-stage {
+  width: min(100%, 1280px);
+  margin-inline: auto;
+}
+.app.keyboard-page .keyboard-page-button { display: none; }
+.app.keyboard-page .presets-page-button { display: grid; }
+@media (max-width: 600px) {
+  .screen-mode-dock { top: max(5px, env(safe-area-inset-top, 0px)); right: max(5px, env(safe-area-inset-right, 0px)); }
+  .screen-mode-button { width: 29px; height: 27px; font-size: 18px; }
+}
+
 .split-ruler {
   position: absolute;
   top: 0;
