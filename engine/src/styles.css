@@ -1333,10 +1333,13 @@ body {
   gap: 8px;
   padding: 6px 10px;
   border-bottom: 1px solid var(--line);
+  overflow-x: auto;
+  scrollbar-width: thin;
 }
 
 .kbd-range {
-  flex: 1;
+  flex: 1 1 auto;
+  min-width: 70px;
   font-family: var(--mono);
   font-size: 9.5px;
   color: var(--accent-dim);
@@ -1352,6 +1355,21 @@ body {
   color: var(--warn);
   letter-spacing: 0.08em;
 }
+.save-shortcut,
+.restore-shortcut {
+  flex: 0 0 auto;
+  min-height: 24px;
+  padding: 3px 7px;
+  font-size: 8px;
+  font-weight: 800;
+  letter-spacing: .06em;
+  white-space: nowrap;
+}
+.save-shortcut { min-width: 56px; }
+.restore-shortcut { border-color: #315d3c; color: var(--accent-dim); }
+.restore-shortcut:not(:disabled):hover,
+.restore-shortcut:not(:disabled):focus-visible { border-color: var(--accent); color: var(--accent); }
+.restore-shortcut:disabled { opacity: .38; cursor: not-allowed; }
 .social-credit {
   color: #6f9b7a;
   font-family: var(--mono);
@@ -1533,6 +1551,11 @@ body {
   background: rgba(124, 255, 155, .16);
   outline: none;
 }
+.screen-mode-button.on {
+  border-color: var(--accent);
+  background: rgba(124, 255, 155, .2);
+  box-shadow: 0 0 12px rgba(124,255,155,.2);
+}
 .presets-page-button { display: none; }
 .app.keyboard-page .topbar,
 .app.keyboard-page .tabbar,
@@ -1546,8 +1569,23 @@ body {
   width: min(100%, 1280px);
   margin-inline: auto;
 }
-.app.keyboard-page .keyboard-page-button { display: none; }
+.app.keyboard-page .keyboard-page-button,
 .app.keyboard-page .presets-page-button { display: grid; }
+.fx-reset {
+  min-height: 19px;
+  margin-left: auto;
+  padding: 2px 5px;
+  border-color: rgba(255, 194, 77, .55);
+  color: #ffd27a;
+  font-size: 7px;
+  letter-spacing: .08em;
+}
+.fx-reset:hover,
+.fx-reset:focus-visible {
+  border-color: #ffc24d;
+  background: rgba(255,194,77,.18);
+  color: #ffe1a1;
+}
 @media (max-width: 600px) {
   .screen-mode-dock { top: max(5px, env(safe-area-inset-top, 0px)); right: max(5px, env(safe-area-inset-right, 0px)); }
   .screen-mode-button { width: 29px; height: 27px; font-size: 18px; }
@@ -2260,6 +2298,7 @@ body.learning .btn {
     padding: 3px 6px;
     font-size: 8px;
   }
+  .save-shortcut, .restore-shortcut { min-width: 0; padding-inline: 5px; font-size: 7px; }
   .kbd-range, .kbd-split { font-size: 8px; }
   .social-contact { min-height: 22px; padding: 2px 4px; gap: 3px 7px; font-size: 7px; }
   .social-message { display: none; }

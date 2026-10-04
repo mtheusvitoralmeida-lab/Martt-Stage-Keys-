@@ -13,7 +13,16 @@ import {
   type FaderId,
   type PartId,
 } from "../types";
-import { createInitialState, type AppState, type TabId } from "../state/store";
+import {
+  createInitialState,
+  DEFAULT_CHORUS,
+  DEFAULT_COMP,
+  DEFAULT_DELAY,
+  DEFAULT_EQ,
+  DEFAULT_REVERB,
+  type AppState,
+  type TabId,
+} from "../state/store";
 import { clamp, h } from "./dom";
 import { createFader, type FaderHandle } from "./fader";
 import { createGainReductionMeter, createMeter, type MeterHandle } from "./meters";
@@ -495,11 +504,20 @@ export function buildFxPanel(deps: PanelDeps): Panel {
     knobs.push({ knob, get });
     container.appendChild(knob.el);
   }
+  function addEffectReset(sectionEl: HTMLElement, reset: () => void): void {
+    const resetBtn = toggleButton("RESET", () => {
+      reset();
+      deps.actions.haptic("light");
+    }, "fx-reset");
+    resetBtn.title = "Restaurar este efeito aos valores padrão";
+    sectionEl.querySelector(".section-head")?.appendChild(resetBtn);
+  }
 
   // BAND EQ
   const eqSec = section("FILTER / BAND EQ");
   const eqOn = toggleButton("ON", () => deps.actions.setEq({ on: !eqGet(lastState!) }), "mini");
   eqSec.querySelector(".section-head")!.appendChild(eqOn);
+  addEffectReset(eqSec, () => deps.actions.setEq({ ...DEFAULT_EQ }));
   toggles.push({ btn: eqOn, get: (s) => s.preset.eq.on });
   const eqGrid = h("div", "knob-grid");
   addKnob(eqGrid, {
@@ -577,6 +595,7 @@ export function buildFxPanel(deps: PanelDeps): Panel {
   const compSec = section("AMP ENVELOPE / COMPRESSOR");
   const compOn = toggleButton("ON", () => deps.actions.setComp({ on: !compGet(lastState!) }), "mini");
   compSec.querySelector(".section-head")!.appendChild(compOn);
+  addEffectReset(compSec, () => deps.actions.setComp({ ...DEFAULT_COMP }));
   toggles.push({ btn: compOn, get: (s) => s.preset.comp.on });
   const compGrid = h("div", "knob-grid");
   addKnob(compGrid, {
@@ -640,6 +659,7 @@ export function buildFxPanel(deps: PanelDeps): Panel {
   const revSec = section("SPACE / REVERB");
   const revOn = toggleButton("ON", () => deps.actions.setReverb({ on: !revGet(lastState!) }), "mini");
   revSec.querySelector(".section-head")!.appendChild(revOn);
+  addEffectReset(revSec, () => deps.actions.setReverb({ ...DEFAULT_REVERB }));
   toggles.push({ btn: revOn, get: (s) => s.preset.reverb.on });
   const revGrid = h("div", "knob-grid");
   addKnob(revGrid, {
@@ -689,6 +709,7 @@ export function buildFxPanel(deps: PanelDeps): Panel {
   const delaySec = section("TIME / DELAY");
   const delayOn = toggleButton("ON", () => deps.actions.setDelay({ on: !delayGet(lastState!) }), "mini");
   delaySec.querySelector(".section-head")!.appendChild(delayOn);
+  addEffectReset(delaySec, () => deps.actions.setDelay({ ...DEFAULT_DELAY }));
   toggles.push({ btn: delayOn, get: (s) => s.preset.delay.on });
   const ping = toggleButton("PING-PONG", () => deps.actions.setDelay({ pingpong: !pingGet(lastState!) }), "mini");
   delaySec.querySelector(".section-head")!.appendChild(ping);
@@ -732,6 +753,7 @@ export function buildFxPanel(deps: PanelDeps): Panel {
   const chorusSec = section("MOD / CHORUS");
   const chorusOn = toggleButton("ON", () => deps.actions.setChorus({ on: !chorusGet(lastState!) }), "mini");
   chorusSec.querySelector(".section-head")!.appendChild(chorusOn);
+  addEffectReset(chorusSec, () => deps.actions.setChorus({ ...DEFAULT_CHORUS }));
   toggles.push({ btn: chorusOn, get: (s) => s.preset.chorus.on });
   const chorusGrid = h("div", "knob-grid");
   addKnob(chorusGrid, {

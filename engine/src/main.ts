@@ -88,6 +88,9 @@ type SceneTheme = "green" | "black" | "blue" | "red" | "white";
 const SCENE_THEMES: SceneTheme[] = ["green", "black", "blue", "red", "white"];
 let sceneTheme: SceneTheme = "green";
 let sceneThemeButton: HTMLButtonElement | null = null;
+let lastSavedPresetId: string | null = null;
+let saveShortcutButton: HTMLButtonElement | null = null;
+let restoreShortcutButton: HTMLButtonElement | null = null;
 try {
   const stored = localStorage.getItem("martt.scene-theme") as SceneTheme | null;
   if (stored && SCENE_THEMES.includes(stored)) sceneTheme = stored;
@@ -489,6 +492,7 @@ async function assignInstrument(itemId: string): Promise<void> {
 function loadPreset(id: string): void {
   const preset = findPreset(id);
   if (!preset) return;
+  if (!preset.factory) lastSavedPresetId = preset.id;
   store.replacePreset(JSON.parse(JSON.stringify(preset)) as PresetData);
   store.patchUi({ status: `PRESET ${preset.name.toUpperCase()}` });
   void applyPresetToEngine(store.get().preset, true).then(() => schedulePersist());
@@ -546,9 +550,36 @@ function resetToDefaults(): void {
   bridge.haptic("medium");
 }
 function savePreset(): void {
-  const p = currentPreset();
-  const ok = saveUserPreset({ ...p, factory: false });
+  const current = currentPreset();
+  const p = JSON.parse(JSON.stringify(current)) as PresetData;
+  if (p.factory) {
+    // SALVAR em um factory cria uma cópia editável com ID próprio. Assim,
+    // alterações futuras de FX não sobrescrevem o timbre original salvo.
+    p.id = `p${Date.now().toString(36)}${Math.floor(Math.random() * 1e4).toString(36)}`;
+    p.name = `${p.name} · SALVO`;
+    p.factory = false;
+    p.createdAt = Date.now();
+  }
+  p.updatedAt = Date.now();
+  const ok = saveUserPreset(p);
+  if (ok) {
+    lastSavedPresetId = p.id;
+    store.replacePreset(p);
+    if (saveShortcutButton) saveShortcutButton.textContent = "SALVO ✓";
+    if (restoreShortcutButton) restoreShortcutButton.disabled = false;
+    void applyPresetToEngine(p, true);
+    schedulePersist();
+  }
   toast(ok ? `PRESET SALVO: ${p.name.toUpperCase()}` : "FALHA AO SALVAR");
+}
+function restoreSavedPreset(): void {
+  if (!lastSavedPresetId) {
+    toast("NENHUM PRESET SALVO AINDA");
+    return;
+  }
+  loadPreset(lastSavedPresetId);
+  if (saveShortcutButton) saveShortcutButton.textContent = "SALVAR";
+  toast("PRESET SALVO RESTAURADO");
 }
 function overwritePreset(): void {
   const p = currentPreset();
@@ -1148,6 +1179,15 @@ const octUp = h("button", "btn step", "OCT +");
 const kbdRange = h("div", "kbd-range", "C3 – C5");
 const sustainLed = h("button", "btn led", "SUSTAIN");
 const splitLed = h("div", "kbd-split", "SPLIT C4");
+saveShortcutButton = h("button", "btn save-shortcut primary", "SALVAR") as HTMLButtonElement;
+saveShortcutButton.type = "button";
+saveShortcutButton.title = "Salvar o timbre, efeitos e configurações atuais";
+saveShortcutButton.addEventListener("click", savePreset);
+restoreShortcutButton = h("button", "btn restore-shortcut", "↺ TIMBRE SALVO") as HTMLButtonElement;
+restoreShortcutButton.type = "button";
+restoreShortcutButton.title = "Voltar ao último timbre salvo";
+restoreShortcutButton.disabled = true;
+restoreShortcutButton.addEventListener("click", restoreSavedPreset);
 octDown.type = "button";
 octUp.type = "button";
 sustainLed.type = "button";
@@ -1159,6 +1199,8 @@ kbdToolbar.appendChild(kbdRange);
 kbdToolbar.appendChild(octUp);
 kbdToolbar.appendChild(sustainLed);
 kbdToolbar.appendChild(splitLed);
+kbdToolbar.appendChild(saveShortcutButton);
+kbdToolbar.appendChild(restoreShortcutButton);
 keyboardFooter.appendChild(kbdToolbar);
 
 // Navegação rápida por regiões de oitava: a faixa pode ser rolada horizontalmente.
@@ -1284,7 +1326,7 @@ app.appendChild(workspace);
 app.appendChild(keyboardFooter);
 
 const screenModeDock = h("div", "screen-mode-dock");
-const keyboardPageButton = h("button", "screen-mode-button keyboard-page-button", "⌨") as HTMLButtonElement;
+const keyboardPageButton = h("button", "screen-mode-button keyboard-page-button", "🎹") as HTMLButtonElement;
 keyboardPageButton.type = "button";
 keyboardPageButton.title = "Abrir tela do teclado, Pitch Bend e Modulation";
 keyboardPageButton.setAttribute("aria-label", keyboardPageButton.title);
@@ -1296,10 +1338,13 @@ screenModeDock.appendChild(keyboardPageButton);
 screenModeDock.appendChild(presetsPageButton);
 app.appendChild(screenModeDock);
 keyboardPageButton.addEventListener("click", () => {
-  app.classList.add("keyboard-page");
+  const focused = app.classList.toggle("keyboard-page");
+  keyboardPageButton.classList.toggle("on", focused);
+  keyboardPageButton.textContent = focused ? "🎹" : "🎹";
 });
 presetsPageButton.addEventListener("click", () => {
   app.classList.remove("keyboard-page");
+  keyboardPageButton.classList.remove("on");
 });
 
 translateDom(app, getLanguage());
