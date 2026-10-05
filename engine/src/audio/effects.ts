@@ -4,7 +4,7 @@
  * DELAY (com ping-pong) e CHORUS modulado.
  */
 
-import type { ChorusState, CompState, DelayState, EqState, ReverbState } from "../types";
+import type { ChorusState, CompState, CreativeFxState, DelayState, EqState, ReverbState } from "../types";
 
 export interface GainReductionMeter {
   input: AnalyserNode;
@@ -361,6 +361,94 @@ export class Chorus {
   }
 }
 
+/** Módulo criativo: saturação, filtro tonal e phaser estéreo. */
+export class CreativeFx {
+  readonly input: GainNode;
+  readonly output: GainNode;
+  private dry: GainNode;
+  private wet: GainNode;
+  private shaper: WaveShaperNode;
+  private filter: BiquadFilterNode;
+  private stages: BiquadFilterNode[];
+  private lfo: OscillatorNode;
+  private lfoDepth: GainNode;
+  private state: CreativeFxState = {
+    on: false,
+    drive: 0,
+    cutoff: 12000,
+    resonance: 0.15,
+    phaserRate: 0.35,
+    phaserDepth: 0.45,
+    phaserMix: 0,
+  };
+
+  constructor(ctx: BaseAudioContext) {
+    this.input = ctx.createGain();
+    this.output = ctx.createGain();
+    this.dry = ctx.createGain();
+    this.wet = ctx.createGain();
+    this.shaper = ctx.createWaveShaper();
+    this.filter = ctx.createBiquadFilter();
+    this.filter.type = "lowpass";
+    this.stages = Array.from({ length: 4 }, () => {
+      const node = ctx.createBiquadFilter();
+      node.type = "allpass";
+      node.Q.value = 0.7;
+      return node;
+    });
+    this.lfo = ctx.createOscillator();
+    this.lfoDepth = ctx.createGain();
+    this.input.connect(this.dry);
+    this.dry.connect(this.output);
+    this.input.connect(this.shaper);
+    this.shaper.connect(this.filter);
+    let previous: AudioNode = this.filter;
+    for (const stage of this.stages) {
+      previous.connect(stage);
+      previous = stage;
+    }
+    previous.connect(this.wet);
+    this.wet.connect(this.output);
+    this.lfo.type = "sine";
+    this.lfo.connect(this.lfoDepth);
+    this.lfoDepth.connect(this.stages[0].frequency);
+    this.lfo.start();
+    this.apply(this.state);
+  }
+
+  set(state: Partial<CreativeFxState>): void {
+    this.state = { ...this.state, ...state };
+    this.apply(this.state);
+  }
+
+  private apply(s: CreativeFxState): void {
+    const drive = Math.max(0, Math.min(1, s.drive));
+    const amount = 1 + drive * 28;
+    const curve = new Float32Array(1024);
+    for (let i = 0; i < curve.length; i++) {
+      const x = (i * 2) / (curve.length - 1) - 1;
+      curve[i] = Math.tanh(amount * x) / Math.tanh(amount);
+    }
+    this.shaper.curve = curve;
+    this.shaper.oversample = "2x";
+    this.filter.frequency.value = Math.max(120, Math.min(18000, s.cutoff));
+    this.filter.Q.value = Math.max(0.1, Math.min(18, s.resonance * 18));
+    this.lfo.frequency.value = Math.max(0.05, Math.min(8, s.phaserRate));
+    this.lfoDepth.gain.value = s.phaserDepth * 900;
+    this.stages.forEach((stage, i) => {
+      stage.frequency.value = 350 + i * 520;
+      stage.Q.value = 0.55 + s.resonance * 2;
+    });
+    const mix = s.on ? Math.max(0, Math.min(1, Math.max(s.phaserMix, s.drive * 0.75))) : 0;
+    this.wet.gain.value = mix;
+    this.dry.gain.value = 1 - mix * 0.45;
+  }
+
+  getState(): CreativeFxState {
+    return { ...this.state };
+  }
+}
+
 /** Cadeia completa do barramento de efeitos. */
 export class EffectsChain {
   readonly input: GainNode;
@@ -368,6 +456,7 @@ export class EffectsChain {
   readonly eq: BandEq;
   readonly comp: Compressor;
   readonly chorus: Chorus;
+  readonly creative: CreativeFx;
   readonly delay: Delay;
   readonly reverb: Reverb;
 
@@ -377,13 +466,15 @@ export class EffectsChain {
     this.eq = new BandEq(ctx);
     this.comp = new Compressor(ctx);
     this.chorus = new Chorus(ctx);
+    this.creative = new CreativeFx(ctx);
     this.delay = new Delay(ctx);
     this.reverb = new Reverb(ctx);
 
     this.input.connect(this.eq.input);
     this.eq.output.connect(this.comp.input);
     this.comp.output.connect(this.chorus.input);
-    this.chorus.output.connect(this.delay.input);
+    this.chorus.output.connect(this.creative.input);
+    this.creative.output.connect(this.delay.input);
     this.delay.output.connect(this.reverb.input);
     this.reverb.output.connect(this.output);
   }
@@ -402,5 +493,8 @@ export class EffectsChain {
   }
   setChorus(s: Partial<ChorusState>): void {
     this.chorus.set(s);
+  }
+  setCreative(s: Partial<CreativeFxState>): void {
+    this.creative.set(s);
   }
 }

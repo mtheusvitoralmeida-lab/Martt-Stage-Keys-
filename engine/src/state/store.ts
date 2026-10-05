@@ -6,6 +6,7 @@ import {
   PART_IDS,
   type CompState,
   type ChorusState,
+  type CreativeFxState,
   type DelayState,
   type EqState,
   type GlideState,
@@ -106,6 +107,16 @@ export const DEFAULT_CHORUS: ChorusState = {
   spread: 0.7,
 };
 
+export const DEFAULT_CREATIVE: CreativeFxState = {
+  on: false,
+  drive: 0,
+  cutoff: 12000,
+  resonance: 0.15,
+  phaserRate: 0.35,
+  phaserDepth: 0.45,
+  phaserMix: 0,
+};
+
 export const DEFAULT_GLIDE: GlideState = { on: false, time: 0.12 };
 
 export const DEFAULT_MIDI: MidiState = {
@@ -143,6 +154,7 @@ export function createPreset(name = "Init", id = `p${Date.now().toString(36)}`):
     reverb: { ...DEFAULT_REVERB },
     delay: { ...DEFAULT_DELAY },
     chorus: { ...DEFAULT_CHORUS },
+    creative: { ...DEFAULT_CREATIVE },
     glide: { ...DEFAULT_GLIDE },
     midi: { ...DEFAULT_MIDI, mappings: [] },
   };

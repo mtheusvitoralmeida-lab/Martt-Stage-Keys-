@@ -6,6 +6,7 @@
 
 import {
   DEFAULT_CHORUS,
+  DEFAULT_CREATIVE,
   DEFAULT_COMP,
   DEFAULT_DELAY,
   DEFAULT_EQ,
@@ -18,6 +19,7 @@ import {
 import {
   PART_IDS,
   type ChorusState,
+  type CreativeFxState,
   type CompState,
   type DelayState,
   type EqState,
@@ -35,7 +37,7 @@ import {
 export interface PresetInput
   extends Omit<
     Partial<PresetData>,
-    "parts" | "eq" | "comp" | "reverb" | "delay" | "chorus" | "glide" | "midi"
+    "parts" | "eq" | "comp" | "reverb" | "delay" | "chorus" | "creative" | "glide" | "midi"
   > {
   parts?: (Partial<PartState> & { id: PartId })[];
   eq?: Partial<EqState>;
@@ -43,6 +45,7 @@ export interface PresetInput
   reverb?: Partial<ReverbState>;
   delay?: Partial<DelayState>;
   chorus?: Partial<ChorusState>;
+  creative?: Partial<CreativeFxState>;
   glide?: Partial<GlideState>;
   midi?: Partial<MidiState>;
 }
@@ -190,6 +193,7 @@ export function normalizePreset(input: PresetInput): PresetData {
     reverb: { ...DEFAULT_REVERB, ...(input.reverb ?? {}) },
     delay: { ...DEFAULT_DELAY, ...(input.delay ?? {}) },
     chorus: { ...DEFAULT_CHORUS, ...(input.chorus ?? {}) },
+    creative: { ...DEFAULT_CREATIVE, ...(input.creative ?? {}) },
     glide: { ...DEFAULT_GLIDE, ...(input.glide ?? {}) },
     midi: {
       ...DEFAULT_MIDI,

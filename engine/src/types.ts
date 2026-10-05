@@ -201,6 +201,16 @@ export interface ChorusState {
   spread: number;
 }
 
+export interface CreativeFxState {
+  on: boolean;
+  drive: number;
+  cutoff: number;
+  resonance: number;
+  phaserRate: number;
+  phaserDepth: number;
+  phaserMix: number;
+}
+
 export interface GlideState {
   on: boolean;
   time: number;
@@ -237,6 +247,7 @@ export interface PresetData {
   reverb: ReverbState;
   delay: DelayState;
   chorus: ChorusState;
+  creative: CreativeFxState;
   glide: GlideState;
   midi: MidiState;
   /** níveis do MASTER e do retorno de FX salvos junto do preset */

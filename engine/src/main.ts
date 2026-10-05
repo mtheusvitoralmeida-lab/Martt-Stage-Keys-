@@ -190,6 +190,7 @@ async function applyPresetToEngine(preset: PresetData, loadInstruments = true): 
     preset.factory ? { ...preset.delay, on: false, mix: 0 } : preset.delay,
   );
   engine.effects.setChorus(preset.chorus);
+  engine.effects.setCreative(preset.creative);
   for (const part of preset.parts) {
     engine.setPartVolume(part.id, part.volumeDb);
     engine.setPartPan(part.id, part.pan);
@@ -902,6 +903,11 @@ const panelDeps: PanelDeps = {
     setChorus(patch) {
       store.update((d) => Object.assign(d.preset.chorus, patch));
       engine.effects.setChorus(store.get().preset.chorus);
+      schedulePersist();
+    },
+    setCreative(patch) {
+      store.update((d) => Object.assign(d.preset.creative, patch));
+      engine.effects.setCreative(store.get().preset.creative);
       schedulePersist();
     },
     beginLearn(target) {

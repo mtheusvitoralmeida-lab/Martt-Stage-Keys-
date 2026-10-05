@@ -17,6 +17,7 @@ import {
   createInitialState,
   DEFAULT_CHORUS,
   DEFAULT_COMP,
+  DEFAULT_CREATIVE,
   DEFAULT_DELAY,
   DEFAULT_EQ,
   DEFAULT_REVERB,
@@ -45,6 +46,7 @@ export interface PanelActions {
   setReverb(patch: Record<string, number | boolean>): void;
   setDelay(patch: Record<string, number | boolean>): void;
   setChorus(patch: Record<string, number | boolean>): void;
+  setCreative(patch: Record<string, number | boolean>): void;
   beginLearn(target: string): void;
   startNoteDetection(): void;
   stopNoteDetection(): void;
@@ -475,6 +477,7 @@ export function buildFxPanel(deps: PanelDeps): Panel {
     deps.actions.setReverb({ on: false });
     deps.actions.setDelay({ on: false });
     deps.actions.setChorus({ on: false });
+    deps.actions.setCreative({ on: false, phaserMix: 0 });
   });
   scene("WARM", "Compressão suave, reverb curto e chorus discreto", () => {
     deps.actions.setEq({ on: true, low: 2, mid: -1, high: 1 });
@@ -512,6 +515,80 @@ export function buildFxPanel(deps: PanelDeps): Panel {
     resetBtn.title = "Restaurar este efeito aos valores padrão";
     sectionEl.querySelector(".section-head")?.appendChild(resetBtn);
   }
+
+  // CREATIVE FX: drive, filtro e phaser para construir timbres próprios
+  const creativeSec = section("COLOR / CREATIVE FX");
+  const creativeOn = toggleButton("ON", () => deps.actions.setCreative({ on: !creativeGet(lastState!) }), "mini");
+  creativeSec.querySelector(".section-head")!.appendChild(creativeOn);
+  addEffectReset(creativeSec, () => deps.actions.setCreative({ ...DEFAULT_CREATIVE }));
+  toggles.push({ btn: creativeOn, get: (s) => s.preset.creative.on });
+  const creativeGrid = h("div", "knob-grid");
+  addKnob(creativeGrid, {
+    id: "fx.creative.drive",
+    label: "DRIVE",
+    value: 0,
+    min: 0,
+    max: 1,
+    resetValue: 0,
+    format: unitKnob("%"),
+    onInput: (v) => deps.actions.setCreative({ drive: v }),
+    onLearn: (id) => deps.actions.beginLearn(id),
+  }, (s) => s.preset.creative.drive);
+  addKnob(creativeGrid, {
+    id: "fx.creative.cutoff",
+    label: "CUTOFF",
+    value: 12000,
+    min: 120,
+    max: 18000,
+    curve: "log",
+    resetValue: 12000,
+    format: unitKnob("Hz"),
+    onInput: (v) => deps.actions.setCreative({ cutoff: v }),
+  }, (s) => s.preset.creative.cutoff);
+  addKnob(creativeGrid, {
+    id: "fx.creative.resonance",
+    label: "RESONANCE",
+    value: 0.15,
+    min: 0,
+    max: 1,
+    resetValue: 0.15,
+    format: unitKnob("%"),
+    onInput: (v) => deps.actions.setCreative({ resonance: v }),
+  }, (s) => s.preset.creative.resonance);
+  addKnob(creativeGrid, {
+    id: "fx.creative.phaserRate",
+    label: "PHASER RATE",
+    value: 0.35,
+    min: 0.05,
+    max: 8,
+    curve: "log",
+    resetValue: 0.35,
+    format: (v) => `${v.toFixed(2)} Hz`,
+    onInput: (v) => deps.actions.setCreative({ phaserRate: v }),
+  }, (s) => s.preset.creative.phaserRate);
+  addKnob(creativeGrid, {
+    id: "fx.creative.phaserDepth",
+    label: "PHASER DEPTH",
+    value: 0.45,
+    min: 0,
+    max: 1,
+    resetValue: 0.45,
+    format: unitKnob("%"),
+    onInput: (v) => deps.actions.setCreative({ phaserDepth: v }),
+  }, (s) => s.preset.creative.phaserDepth);
+  addKnob(creativeGrid, {
+    id: "fx.creative.phaserMix",
+    label: "PHASER MIX",
+    value: 0,
+    min: 0,
+    max: 1,
+    resetValue: 0,
+    format: unitKnob("%"),
+    onInput: (v) => deps.actions.setCreative({ phaserMix: v }),
+    onLearn: (id) => deps.actions.beginLearn(id),
+  }, (s) => s.preset.creative.phaserMix);
+  creativeSec.appendChild(creativeGrid);
+  creativeSec.appendChild(h("div", "hint", "DRIVE cria saturação para leads e synths; CUTOFF/RESONANCE moldam o brilho; PHASER dá movimento estéreo. Use RESET para voltar ao padrão."));
 
   // BAND EQ
   const eqSec = section("FILTER / BAND EQ");
@@ -824,6 +901,7 @@ export function buildFxPanel(deps: PanelDeps): Panel {
   );
 
   el.appendChild(scenes);
+  el.appendChild(creativeSec);
   el.appendChild(eqSec);
   el.appendChild(compSec);
   el.appendChild(revSec);
@@ -861,6 +939,9 @@ function delayGet(s: AppState): boolean {
 }
 function chorusGet(s: AppState): boolean {
   return s.preset.chorus.on;
+}
+function creativeGet(s: AppState): boolean {
+  return s.preset.creative.on;
 }
 function pingGet(s: AppState): boolean {
   return s.preset.delay.pingpong;
