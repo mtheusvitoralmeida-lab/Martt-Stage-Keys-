@@ -2501,3 +2501,78 @@ body.learning .btn {
   .power-contact-links { gap: 5px; }
   .power-contact-link { padding: 6px 8px; font-size: 11px; }
 }
+
+/* Modo móvel/tablet: teclado mais baixo para liberar espaço aos demais recursos. */
+@media (orientation: landscape) and (max-width: 1024px) {
+  .keyboard-footer { height: clamp(118px, 34vh, 190px); min-height: 118px; }
+  .keyboard-stage { padding: 3px 5px 5px; gap: 4px; }
+  .controller-dock { flex-basis: 112px; gap: 5px; padding: 4px 3px; }
+  .controller-slider { min-height: 76px; }
+}
+@media (orientation: landscape) and (min-width: 761px) and (max-width: 1024px) {
+  .keyboard-footer { height: clamp(145px, 31vh, 210px); min-height: 145px; }
+  .controller-dock { flex-basis: 126px; }
+}
+
+/* O split continua funcional por toque na borda, mas não desenha linha sobre as teclas. */
+.split-ruler { background: transparent; }
+.split-marker, .split-label { display: none !important; }
+
+/* Teclas com aparência normal em repouso e durante a execução. */
+.key.white.in-left-zone,
+.key.white.down {
+  background: linear-gradient(180deg, #e8efe9 0%, #c9d3cd 88%, #aab5af 100%);
+  box-shadow: inset -2px 0 4px rgba(0, 0, 0, 0.25);
+}
+.key.black.down {
+  background: linear-gradient(180deg, #2c3336 0%, #10161a 75%, #05080a 100%);
+  box-shadow: 0 4px 8px rgba(0, 0, 0, 0.8), inset 0 -3px 5px rgba(255, 255, 255, 0.06);
+}
+
+/* Menu aberto pelo toque longo em um timbre para escolher PIANO, RHODES, PAD etc. */
+.tone-part-picker {
+  display: none;
+  gap: 6px;
+  align-items: center;
+  flex-wrap: wrap;
+  margin-top: 8px;
+  padding: 8px;
+  border: 1px solid var(--accent-dim);
+  border-radius: 7px;
+  background: #0b1710;
+}
+.tone-part-picker.visible { display: flex; }
+.tone-part-picker-title {
+  flex: 0 0 100%;
+  color: var(--accent-dim);
+  font: 700 8px var(--mono);
+  letter-spacing: .08em;
+}
+.tone-part-option {
+  min-width: 52px;
+  min-height: 24px;
+  padding: 3px 6px;
+  font-size: 8px;
+}
+
+/* Atalho de louvor: escolha a parte e toque uma vez no timbre. */
+.tone-quick-parts {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-wrap: wrap;
+  margin: 7px 0 2px;
+}
+.tone-quick-label {
+  color: var(--muted);
+  font: 700 8px var(--mono);
+  letter-spacing: .08em;
+  margin-right: 3px;
+}
+.tone-quick-part {
+  min-width: 42px;
+  min-height: 23px;
+  padding: 3px 5px;
+  font-size: 7px;
+  letter-spacing: .05em;
+}

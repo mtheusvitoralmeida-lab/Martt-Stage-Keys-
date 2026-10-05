@@ -24,6 +24,7 @@ export interface LibActions {
   importSf2(): void;
   setSf2Search(query: string): void;
   setSf2Tab(tab: "FACTORY" | "MYSF2" | "IMPORTED" | "FAVORITES"): void;
+  setActivePart(part: PartId): void;
   loadPreset(id: string): void;
   savePreset(): void;
   overwritePreset(): void;
@@ -130,10 +131,52 @@ export function buildSoundPanel(deps: LibPanelDeps): Panel {
   toneTools.appendChild(button("+ ADD SF2", () => deps.actions.importSf2(), "primary"));
   toneTools.appendChild(button("ABRIR PRESETS", () => deps.actions.setTab("PRESET"), "accent-outline"));
   const toneGrid = h("div", "tone-grid");
+  const quickPartBar = h("div", "tone-quick-parts");
+  quickPartBar.appendChild(h("span", "tone-quick-label", "APLICAR EM"));
+  for (const part of PART_IDS) {
+    const quickPart = button(part, () => deps.actions.setActivePart(part), "tone-quick-part");
+    quickPart.title = `Selecionar ${part} como parte ativa; depois toque em um timbre`;
+    quickPartBar.appendChild(quickPart);
+  }
+  const tonePartPicker = h("div", "tone-part-picker");
+  tonePartPicker.appendChild(h("div", "tone-part-picker-title", "ESCOLHA A PARTE ATIVA"));
+  const pendingTone = { id: "" };
+  let suppressToneClick = false;
+  let toneHoldTimer: number | null = null;
+  for (const part of PART_IDS) {
+    const partButton = button(part, () => {
+      if (!pendingTone.id) return;
+      deps.actions.setActivePart(part);
+      deps.actions.assignInstrument(pendingTone.id);
+      pendingTone.id = "";
+      tonePartPicker.classList.remove("visible");
+    }, "tone-part-option");
+    tonePartPicker.appendChild(partButton);
+  }
   const factoryItems = deps.library.search("", "FACTORY").slice(0, 12);
   for (const item of factoryItems) {
-    const tone = button(item.name, () => deps.actions.assignInstrument(item.id), "tone-card");
+    const tone = button(item.name, () => {
+      if (suppressToneClick) {
+        suppressToneClick = false;
+        return;
+      }
+      deps.actions.assignInstrument(item.id);
+    }, "tone-card");
     tone.title = `Aplicar ${item.name} à parte ativa`;
+    tone.addEventListener("pointerdown", () => {
+      toneHoldTimer = window.setTimeout(() => {
+        pendingTone.id = item.id;
+        suppressToneClick = true;
+        tonePartPicker.classList.add("visible");
+      }, 520);
+    });
+    const cancelToneHold = (): void => {
+      if (toneHoldTimer !== null) window.clearTimeout(toneHoldTimer);
+      toneHoldTimer = null;
+    };
+    tone.addEventListener("pointerup", cancelToneHold);
+    tone.addEventListener("pointercancel", cancelToneHold);
+    tone.addEventListener("pointerleave", cancelToneHold);
     toneGrid.appendChild(tone);
   }
   const presetGrid = h("div", "preset-palette");
@@ -144,8 +187,10 @@ export function buildSoundPanel(deps: LibPanelDeps): Panel {
   }
   toneConsole.appendChild(toneMeta);
   toneConsole.appendChild(toneTools);
+  toneConsole.appendChild(quickPartBar);
   toneConsole.appendChild(h("div", "tone-console-label", "TIMBRES FACTORY / SF2 ATIVOS"));
   toneConsole.appendChild(toneGrid);
+  toneConsole.appendChild(tonePartPicker);
   toneConsole.appendChild(h("div", "tone-console-label", "SETS DE PALCO"));
   toneConsole.appendChild(presetGrid);
 
@@ -238,7 +283,7 @@ export function buildSoundPanel(deps: LibPanelDeps): Panel {
     el,
     refresh: (state) => {
       for (const [id, b] of tabButtons) b.classList.toggle("on", state.ui.sf2Tab === id);
-      toneMeta.textContent = `${state.ui.activePart} · segure uma parte em KEYS para abrir esta console e trocar o timbre rapidamente`;
+      toneMeta.textContent = `${state.ui.activePart} · toque = aplica aqui · segure um timbre = escolher parte`;
       if (search.value !== state.ui.sf2Search) search.value = state.ui.sf2Search;
       const items = deps.library.search(state.ui.sf2Search, state.ui.sf2Tab);
       const sig = `${state.ui.sf2Tab}|${state.ui.sf2Search}|${items

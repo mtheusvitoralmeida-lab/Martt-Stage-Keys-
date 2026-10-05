@@ -493,7 +493,10 @@ function loadPreset(id: string): void {
   const preset = findPreset(id);
   if (!preset) return;
   if (!preset.factory) lastSavedPresetId = preset.id;
-  store.replacePreset(JSON.parse(JSON.stringify(preset)) as PresetData);
+  const loaded = JSON.parse(JSON.stringify(preset)) as PresetData;
+  const firstTone = loaded.parts.find((part) => part.instrumentId);
+  store.replacePreset(loaded);
+  if (firstTone) store.patchUi({ activePart: firstTone.id });
   store.patchUi({ status: `PRESET ${preset.name.toUpperCase()}` });
   void applyPresetToEngine(store.get().preset, true).then(() => schedulePersist());
 }
@@ -978,6 +981,7 @@ const panelDeps: PanelDeps = {
 const libDeps: LibPanelDeps = {
   actions: {
     assignInstrument: (id) => void assignInstrument(id),
+    setActivePart: (part) => store.patchUi({ activePart: part }),
     toggleFavoriteItem(id) {
       library.toggleFavorite(id);
       store.notifyNow();
@@ -1483,6 +1487,8 @@ async function bootEngine(): Promise<void> {
   }
   if (!initial) initial = FACTORY_PRESETS[0];
   store.replacePreset(initial);
+  const initialTone = initial.parts.find((part) => part.instrumentId);
+  if (initialTone) store.patchUi({ activePart: initialTone.id });
   await applyPresetToEngine(initial, true);
 
   // Deixa todos os timbres incluídos prontos para troca instantânea entre
