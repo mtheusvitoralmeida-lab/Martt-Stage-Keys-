@@ -1,6 +1,7 @@
 import "dotenv/config";
 import express from "express";
 import { createServer } from "http";
+import path from "path";
 import { createExpressMiddleware } from "@trpc/server/adapters/express";
 import { registerOAuthRoutes } from "./oauth";
 import { registerStorageProxy } from "./storageProxy";
@@ -18,6 +19,13 @@ async function startServer() {
 
   app.use(express.json({ limit: "50mb" }));
   app.use(express.urlencoded({ limit: "50mb", extended: true }));
+
+  // A workstation web é um bundle autocontido. Servi-lo na raiz torna o
+  // endereço publicado utilizável em desktop e celular, além do Expo Preview.
+  const engineHtml = path.resolve(process.cwd(), "assets/engine/martt-stage.html");
+  app.get(["/", "/index.html"], (_req, res) => {
+    res.sendFile(engineHtml);
+  });
 
   registerStorageProxy(app);
   registerOAuthRoutes(app);
