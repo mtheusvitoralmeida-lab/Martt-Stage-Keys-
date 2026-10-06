@@ -314,7 +314,10 @@ export function buildKeysPanel(deps: PanelDeps): Panel {
         btn.classList.toggle("active", id === state.ui.activePart);
         btn.classList.toggle("on", Boolean(p && !p.mute && (p?.zone !== "FULL" || p?.instrumentId)));
         const inst = btn.querySelector(".chip-inst") as HTMLElement;
-        inst.textContent = deps.getInstrumentName(id);
+        const instrumentName = deps.getInstrumentName(id);
+        inst.textContent = instrumentName;
+        inst.title = instrumentName;
+        btn.setAttribute("aria-label", `${FADER_LABEL[id]}: ${instrumentName}`);
       }
       sustainBtn.classList.toggle("on", deps.actions.sustainOn());
       glideOn = state.preset.glide.on;
