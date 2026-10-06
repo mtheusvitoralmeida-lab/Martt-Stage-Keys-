@@ -127,16 +127,25 @@ export function buildSoundPanel(deps: LibPanelDeps): Panel {
   // Console contextual aberta pelo toque longo em uma parte na tela KEYS.
   const toneConsole = section("TONE CONSOLE · SEGURE UMA PARTE");
   const toneMeta = h("div", "tone-console-meta", "PIANO · escolha um timbre para a parte ativa");
+  const toneActive = h("div", "tone-active-part");
+  const toneActiveLabel = h("span", "tone-active-label", "PARTE ATIVA");
+  const toneActiveValue = h("strong", "tone-active-value", "PIANO");
+  const toneActiveInstrument = h("span", "tone-active-instrument", "—");
+  toneActive.appendChild(toneActiveLabel);
+  toneActive.appendChild(toneActiveValue);
+  toneActive.appendChild(toneActiveInstrument);
   const toneTools = h("div", "tone-console-tools");
   toneTools.appendChild(button("+ ADD SF2", () => deps.actions.importSf2(), "primary"));
   toneTools.appendChild(button("ABRIR PRESETS", () => deps.actions.setTab("PRESET"), "accent-outline"));
   const toneGrid = h("div", "tone-grid");
   const quickPartBar = h("div", "tone-quick-parts");
-  quickPartBar.appendChild(h("span", "tone-quick-label", "APLICAR EM"));
+  quickPartBar.appendChild(h("span", "tone-quick-label", "DESTINO RÁPIDO"));
+  const quickPartButtons = new Map<PartId, HTMLButtonElement>();
   for (const part of PART_IDS) {
     const quickPart = button(part, () => deps.actions.setActivePart(part), "tone-quick-part");
     quickPart.title = `Selecionar ${part} como parte ativa; depois toque em um timbre`;
     quickPartBar.appendChild(quickPart);
+    quickPartButtons.set(part, quickPart);
   }
   const tonePartPicker = h("div", "tone-part-picker");
   tonePartPicker.appendChild(h("div", "tone-part-picker-title", "ESCOLHA A PARTE ATIVA"));
@@ -180,12 +189,21 @@ export function buildSoundPanel(deps: LibPanelDeps): Panel {
     toneGrid.appendChild(tone);
   }
   const presetGrid = h("div", "preset-palette");
-  for (const preset of FACTORY_PRESETS.slice(0, 6)) {
-    const presetButton = button(`SET · ${preset.name}`, () => deps.actions.loadPreset(preset.id), "preset-palette-item");
-    presetButton.title = `Carregar o preset ${preset.name}`;
-    presetGrid.appendChild(presetButton);
+  let presetSig = "";
+  function renderPresetPalette(): void {
+    const presets = allPresets();
+    const nextSig = presets.map((preset) => `${preset.id}:${preset.name}:${preset.favorite ? 1 : 0}`).join("|");
+    if (nextSig === presetSig) return;
+    presetSig = nextSig;
+    presetGrid.textContent = "";
+    for (const preset of presets) {
+      const presetButton = button(`${preset.factory ? "FACTORY" : "USER"} · ${preset.name}`, () => deps.actions.loadPreset(preset.id), "preset-palette-item");
+      presetButton.title = `Carregar o preset ${preset.name} sem sair da caixa de timbres`;
+      presetGrid.appendChild(presetButton);
+    }
   }
   toneConsole.appendChild(toneMeta);
+  toneConsole.appendChild(toneActive);
   toneConsole.appendChild(toneTools);
   toneConsole.appendChild(quickPartBar);
   toneConsole.appendChild(h("div", "tone-console-label", "TIMBRES FACTORY / SF2 ATIVOS"));
@@ -284,6 +302,10 @@ export function buildSoundPanel(deps: LibPanelDeps): Panel {
     refresh: (state) => {
       for (const [id, b] of tabButtons) b.classList.toggle("on", state.ui.sf2Tab === id);
       toneMeta.textContent = `${state.ui.activePart} · toque = aplica aqui · segure um timbre = escolher parte`;
+      toneActiveValue.textContent = state.ui.activePart;
+      toneActiveInstrument.textContent = deps.getInstrumentName(state.ui.activePart);
+      for (const [part, btn] of quickPartButtons) btn.classList.toggle("active", part === state.ui.activePart);
+      renderPresetPalette();
       if (search.value !== state.ui.sf2Search) search.value = state.ui.sf2Search;
       const items = deps.library.search(state.ui.sf2Search, state.ui.sf2Tab);
       const sig = `${state.ui.sf2Tab}|${state.ui.sf2Search}|${items
