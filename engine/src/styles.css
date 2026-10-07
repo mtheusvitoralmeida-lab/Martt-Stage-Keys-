@@ -1528,6 +1528,7 @@ body {
   top: max(8px, env(safe-area-inset-top, 0px));
   right: max(8px, env(safe-area-inset-right, 0px));
   display: flex;
+  flex-direction: row-reverse;
   gap: 5px;
   padding: 4px;
   border: 1px solid rgba(124, 255, 155, .24);
@@ -1561,6 +1562,15 @@ body {
   border-color: var(--accent);
   background: rgba(124, 255, 155, .2);
   box-shadow: 0 0 12px rgba(124,255,155,.2);
+}
+.keyboard-toggle-button,
+.keyboard-page-button {
+  position: relative;
+  z-index: 2;
+}
+.presets-page-button {
+  margin-right: 2px;
+  border-right-color: #315d3c;
 }
 .keyboard-toggle-button {
   color: var(--accent-dim);
