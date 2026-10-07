@@ -215,6 +215,7 @@ async function applyPresetToEngine(preset: PresetData, loadInstruments = true): 
 /** Roteia uma nota para as partes que devem tocá-la (layers/split). */
 function routeNoteOn(midi: number, velocity: number): void {
   activeNotes.add(midi);
+  keyboard.highlight(midi, true);
   const state = store.get();
   const parts: PartId[] = [];
   for (const part of state.preset.parts) {
@@ -229,6 +230,7 @@ function routeNoteOn(midi: number, velocity: number): void {
 }
 
 function routeNoteOff(midi: number): void {
+  keyboard.highlight(midi, false);
   const parts = activeRouting.get(midi);
   if (parts) {
     for (const part of parts) engine.noteOff(part, midi);

@@ -50,7 +50,8 @@ export function createKeyboard(options: KeyboardOptions): KeyboardHandle {
   let rects: KeyRect[] = [];
   let splitPoint = 60;
   const pointerNotes = new Map<number, number>();
-  const active = new Set<number>();
+  const pointerActive = new Set<number>();
+  const midiActive = new Set<number>();
   let splitDragging = false;
 
   function rebuild(): void {
@@ -119,7 +120,7 @@ export function createKeyboard(options: KeyboardOptions): KeyboardHandle {
   function renderActive(): void {
     for (const r of rects) {
       const keyEl = keysLayer.querySelector<HTMLElement>(`[data-midi="${r.midi}"]`);
-      if (keyEl) keyEl.classList.toggle("down", active.has(r.midi));
+      if (keyEl) keyEl.classList.toggle("down", pointerActive.has(r.midi) || midiActive.has(r.midi));
     }
   }
 
@@ -153,7 +154,7 @@ export function createKeyboard(options: KeyboardOptions): KeyboardHandle {
     if (prev === midi) return;
     if (prev !== undefined) release(pointerId);
     pointerNotes.set(pointerId, midi);
-    active.add(midi);
+    pointerActive.add(midi);
     renderActive();
     options.onNoteOn(midi, velocity);
     options.onHaptic?.("light");
@@ -163,7 +164,7 @@ export function createKeyboard(options: KeyboardOptions): KeyboardHandle {
     const midi = pointerNotes.get(pointerId);
     if (midi === undefined) return;
     pointerNotes.delete(pointerId);
-    active.delete(midi);
+    pointerActive.delete(midi);
     renderActive();
     options.onNoteOff(midi);
   }
@@ -254,16 +255,17 @@ export function createKeyboard(options: KeyboardOptions): KeyboardHandle {
       renderSplit();
     },
     highlight(midi: number, on: boolean): void {
-      if (on) active.add(midi);
-      else active.delete(midi);
+      if (on) midiActive.add(midi);
+      else midiActive.delete(midi);
       renderActive();
     },
     clearHighlights(): void {
-      active.clear();
+      pointerActive.clear();
+      midiActive.clear();
       renderActive();
     },
     activeNotes(): number[] {
-      return [...active];
+      return [...new Set([...pointerActive, ...midiActive])];
     },
   };
 }
