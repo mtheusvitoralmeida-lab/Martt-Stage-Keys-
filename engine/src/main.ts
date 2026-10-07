@@ -1338,6 +1338,10 @@ app.appendChild(workspace);
 app.appendChild(keyboardFooter);
 
 const screenModeDock = h("div", "screen-mode-dock");
+const keyboardToggleButton = h("button", "screen-mode-button keyboard-toggle-button", "⌄") as HTMLButtonElement;
+keyboardToggleButton.type = "button";
+keyboardToggleButton.title = "Ocultar teclado e ampliar presets/efeitos";
+keyboardToggleButton.setAttribute("aria-label", keyboardToggleButton.title);
 const keyboardPageButton = h("button", "screen-mode-button keyboard-page-button", "🎹") as HTMLButtonElement;
 keyboardPageButton.type = "button";
 keyboardPageButton.title = "Abrir tela do teclado, Pitch Bend e Modulation";
@@ -1346,15 +1350,32 @@ const presetsPageButton = h("button", "screen-mode-button presets-page-button", 
 presetsPageButton.type = "button";
 presetsPageButton.title = "Voltar para presets e efeitos";
 presetsPageButton.setAttribute("aria-label", presetsPageButton.title);
+screenModeDock.appendChild(keyboardToggleButton);
 screenModeDock.appendChild(keyboardPageButton);
 screenModeDock.appendChild(presetsPageButton);
 app.appendChild(screenModeDock);
+function setKeyboardVisible(visible: boolean): void {
+  app.classList.toggle("keyboard-hidden", !visible);
+  keyboardToggleButton.classList.toggle("on", !visible);
+  keyboardToggleButton.textContent = visible ? "⌄" : "⌃";
+  keyboardToggleButton.title = visible
+    ? "Ocultar teclado e ampliar presets/efeitos"
+    : "Mostrar teclado novamente";
+  keyboardToggleButton.setAttribute("aria-label", keyboardToggleButton.title);
+  if (!visible) {
+    app.classList.remove("keyboard-page");
+    keyboardPageButton.classList.remove("on");
+  }
+}
+keyboardToggleButton.addEventListener("click", () => setKeyboardVisible(app.classList.contains("keyboard-hidden")));
 keyboardPageButton.addEventListener("click", () => {
+  setKeyboardVisible(true);
   const focused = app.classList.toggle("keyboard-page");
   keyboardPageButton.classList.toggle("on", focused);
   keyboardPageButton.textContent = focused ? "🎹" : "🎹";
 });
 presetsPageButton.addEventListener("click", () => {
+  setKeyboardVisible(true);
   app.classList.remove("keyboard-page");
   keyboardPageButton.classList.remove("on");
 });

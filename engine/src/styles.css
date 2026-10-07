@@ -1562,6 +1562,14 @@ body {
   background: rgba(124, 255, 155, .2);
   box-shadow: 0 0 12px rgba(124,255,155,.2);
 }
+.keyboard-toggle-button {
+  color: var(--accent-dim);
+  font-family: var(--mono);
+  font-size: 17px;
+  font-weight: 900;
+}
+.app.keyboard-hidden .keyboard-footer { display: none; }
+.app.keyboard-hidden .workspace { min-height: 0; padding-bottom: 18px; }
 .presets-page-button { display: none; }
 .app.keyboard-page .topbar,
 .app.keyboard-page .tabbar,
