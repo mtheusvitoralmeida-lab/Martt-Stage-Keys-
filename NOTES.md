@@ -1,4 +1,4 @@
-# MARTT STAGE KEYS — notas de implementação (uso interno)
+# MARTT KEYS — notas de implementação (uso interno)
 
 Projeto: `/home/ubuntu/marttkeys` (Mobile Dev / Expo + React Native, porta 8081 Metro/Web + 3000 API).
 

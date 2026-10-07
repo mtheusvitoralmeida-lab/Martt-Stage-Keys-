@@ -1,5 +1,5 @@
 /**
- * Motor de áudio do MARTT STAGE KEYS.
+ * Motor de áudio do MARTT KEYS.
  *
  * Barramento: 8 partes multitimbral (PIANO..BASS) -> mix -> EQ -> compressor
  * -> (dry + send para FX: chorus -> delay -> reverb) -> FX RETURN -> limiter

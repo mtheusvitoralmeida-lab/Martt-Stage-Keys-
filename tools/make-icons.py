@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Gera a identidade visual do MARTT STAGE KEYS.
+"""Gera a identidade visual do MARTT KEYS.
 
 Marca: teclado em verde-claro sobre fundo grafite + espectro de áudio.
 Saída: assets/images/{icon,splash-icon,favicon,android-icon-*}.png

@@ -1,5 +1,5 @@
 /**
- * Verificação automatizada do MARTT STAGE KEYS em Chromium headless.
+ * Verificação automatizada do MARTT KEYS em Chromium headless.
  *
  * Sobe o bundle em http://127.0.0.1 (contexto seguro, igual ao WebView/iframe),
  * liga o motor, executa o autoteste do motor de áudio (áudio real, faders,

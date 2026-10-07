@@ -1,5 +1,5 @@
 /**
- * Timbres de fábrica do MARTT STAGE KEYS.
+ * Timbres de fábrica do MARTT KEYS.
  *
  * Todos os sons são SINTETIZADOS pelo próprio app (nada de sample de terceiros),
  * o que os torna legalmente distribuíveis. Cada timbre é renderizado em buffers

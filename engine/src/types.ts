@@ -1,5 +1,5 @@
 /**
- * MARTT STAGE KEYS — tipos compartilhados do motor.
+ * MARTT KEYS — tipos compartilhados do motor.
  * Este módulo é puro (sem DOM, sem Web Audio) para poder ser testado em Node.
  */
 

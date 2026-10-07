@@ -28,7 +28,7 @@ const schemeFromBundleId = `manus${timestamp}`;
 
 const env = {
   // App branding - update these values directly (do not use env vars)
-  appName: "Martt Stage Keys",
+  appName: "Martt Keys",
   appSlug: "marttkeys",
   // S3 URL of the app logo - set this to the URL returned by generate_image when creating custom logo
   // Leave empty to use the default icon from assets/images/icon.png
@@ -77,7 +77,7 @@ const config: ExpoConfig = {
     "infoPlist": {
       "ITSAppUsesNonExemptEncryption": false,
       "NSMicrophoneUsageDescription":
-        "O MARTT STAGE KEYS usa o microfone apenas para a detecção de nota por áudio (AUDIO NOTE DETECTION). Nenhum áudio é gravado ou enviado.",
+        "O MARTT KEYS usa o microfone apenas para a detecção de nota por áudio (AUDIO NOTE DETECTION). Nenhum áudio é gravado ou enviado.",
       "UIRequiresFullScreen": false
     }
   },

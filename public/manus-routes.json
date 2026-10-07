@@ -1,6 +1,6 @@
 {
   "routes": [
-    { "path": "/", "title": "MARTT STAGE KEYS — Professional Sound, MIDI & Keyboard Workstation" },
+    { "path": "/", "title": "MARTT KEYS — Professional Sound, MIDI & Keyboard Workstation" },
     { "path": "/dev/theme-lab", "title": "Theme Lab" }
   ]
 }

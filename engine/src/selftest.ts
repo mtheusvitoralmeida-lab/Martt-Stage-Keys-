@@ -1,5 +1,5 @@
 /**
- * Autoteste do MARTT STAGE KEYS.
+ * Autoteste do MARTT KEYS.
  *
  * Executa verificações reais dentro do navegador/WebView: renderização de
  * áudio, ganho de fader, EQ, compressor, reverb, delay, chorus, glide, import

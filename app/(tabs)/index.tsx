@@ -4,7 +4,7 @@ import { StyleSheet, View } from "react-native";
 import { EngineHost } from "@/components/engine-host";
 
 /**
- * MARTT STAGE KEYS — tela única em tela cheia.
+ * MARTT KEYS — tela única em tela cheia.
  * O instrumento inteiro vive dentro do host do motor (WebView no nativo,
  * iframe na web), em modo retrato por padrão e adaptável a tablet/desktop.
  */

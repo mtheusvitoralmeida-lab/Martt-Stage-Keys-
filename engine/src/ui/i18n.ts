@@ -1,4 +1,4 @@
-/** Traduções locais do MARTT STAGE KEYS — sem depender de rede ou API externa. */
+/** Traduções locais do MARTT KEYS — sem depender de rede ou API externa. */
 export type Language = "pt-BR" | "en" | "es" | "fr" | "de";
 
 export const LANGUAGE_LABELS: Record<Language, string> = {

@@ -1,5 +1,5 @@
 /**
- * Implementação nativa da ponte do MARTT STAGE KEYS.
+ * Implementação nativa da ponte do MARTT KEYS.
  *
  * O motor roda dentro do WebView; tudo o que depende do sistema operacional
  * passa por aqui: escolher arquivo .sf2 (com transferência em blocos para não
@@ -127,7 +127,7 @@ async function micPermission(req: HostRequest): Promise<HostResponse> {
       {
         title: "Microfone",
         message:
-          "O MARTT STAGE KEYS usa o microfone apenas para a detecção de nota por áudio.",
+          "O MARTT KEYS usa o microfone apenas para a detecção de nota por áudio.",
         buttonPositive: "Permitir",
         buttonNegative: "Negar",
       },

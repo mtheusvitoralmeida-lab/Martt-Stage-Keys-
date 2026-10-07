@@ -1,5 +1,5 @@
 /**
- * Gera o bundle do motor/UI do MARTT STAGE KEYS:
+ * Gera o bundle do motor/UI do MARTT KEYS:
  *   engine/src/*  ->  assets/engine/martt-stage.html (arquivo único)
  *                 ->  lib/engine/engine-html.ts (string para o WebView/iframe)
  *
@@ -52,7 +52,7 @@ const html = `<!DOCTYPE html>
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
 <meta name="color-scheme" content="dark" />
 <meta name="theme-color" content="#07090a" />
-<title>MARTT STAGE KEYS</title>
+<title>MARTT KEYS</title>
 <style>
 ${css}
 </style>

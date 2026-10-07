@@ -1,5 +1,5 @@
 /**
- * MARTT STAGE KEYS — entrada do motor/UI.
+ * MARTT KEYS — entrada do motor/UI.
  * Liga motor de áudio, biblioteca (Factory + SF2), presets, MIDI, teclado
  * virtual, detecção de nota por áudio e a ponte com o shell nativo.
  */
@@ -1386,13 +1386,13 @@ root.appendChild(app);
 const rotateOverlay = h("div", "rotate-overlay");
 rotateOverlay.appendChild(h("div", "rotate-glyph", "↻"));
 rotateOverlay.appendChild(h("div", "rotate-title", "GIRE O APARELHO DE LADO"));
-rotateOverlay.appendChild(h("div", "rotate-copy", "O MARTT STAGE KEYS foi projetado para controle horizontal, mixer e teclado MIDI completo."));
+rotateOverlay.appendChild(h("div", "rotate-copy", "O MARTT KEYS foi projetado para controle horizontal, mixer e teclado MIDI completo."));
 root.appendChild(rotateOverlay);
 
 // overlay de energia (o navegador exige um gesto para iniciar o áudio)
 const power = h("div", "power-overlay");
 const powerInner = h("div", "power-inner");
-powerInner.appendChild(h("div", "power-brand", "MARTT STAGE KEYS"));
+powerInner.appendChild(h("div", "power-brand", "MARTT KEYS"));
 powerInner.appendChild(
   h("div", "power-sub", "PROFESSIONAL SOUND · MIDI & KEYBOARD WORKSTATION"),
 );

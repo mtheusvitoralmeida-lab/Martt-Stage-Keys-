@@ -1,4 +1,4 @@
-/* MARTT STAGE KEYS — tema escuro preto/grafite com detalhes verde-claro */
+/* MARTT KEYS — tema escuro preto/grafite com detalhes verde-claro */
 
 :root {
   --bg: #07090a;
@@ -1828,7 +1828,7 @@ body.learning .btn {
   }
 }
 
-/* MARTT STAGE KEYS — acabamento premium inspirado em racks e workstations de palco */
+/* MARTT KEYS — acabamento premium inspirado em racks e workstations de palco */
 
 .panel.visible { animation: panel-enter 140ms ease-out both; }
 @keyframes panel-enter { from { opacity: .7; transform: translateY(3px); } to { opacity: 1; transform: translateY(0); } }

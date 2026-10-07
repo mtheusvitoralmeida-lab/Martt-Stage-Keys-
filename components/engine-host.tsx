@@ -1,5 +1,5 @@
 /**
- * Hospeda o motor do MARTT STAGE KEYS em um WebView (Android/iOS).
+ * Hospeda o motor do MARTT KEYS em um WebView (Android/iOS).
  * A página é carregada de uma string com baseUrl https/localhost para que o
  * WebView seja um contexto seguro — requisito do AudioWorklet e do microfone.
  *
@@ -112,7 +112,7 @@ export function EngineHost() {
       <EngineWebView webRef={webRef} onMessage={onMessage} onReady={ready} />
       {booting ? (
         <View style={styles.splash} pointerEvents="none">
-          <Text style={styles.splashTitle}>MARTT STAGE KEYS</Text>
+          <Text style={styles.splashTitle}>MARTT KEYS</Text>
           <ActivityIndicator color="#7CFF9B" />
         </View>
       ) : null}
