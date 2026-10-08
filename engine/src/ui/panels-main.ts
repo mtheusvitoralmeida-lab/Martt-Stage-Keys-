@@ -355,14 +355,18 @@ export function buildMixerPanel(deps: PanelDeps): Panel {
   const muteButtons = new Map<PartId, HTMLButtonElement>();
   const soloButtons = new Map<PartId, HTMLButtonElement>();
   const picker = h("div", "fader-sound-picker");
+  const pickerHead = h("div", "fader-picker-head");
   const pickerTitle = h("div", "fader-picker-title", "ESCOLHER TIMBRE DO FADER");
   const pickerSubtitle = h("div", "fader-picker-subtitle", "Toque em um timbre para carregar nesta parte");
   const pickerList = h("div", "fader-picker-list");
-  const pickerClose = toggleButton("FECHAR", () => picker.classList.remove("visible"), "mini");
-  picker.appendChild(pickerTitle);
+  const pickerClose = toggleButton("×", () => picker.classList.remove("visible"), "picker-close");
+  pickerClose.title = "Fechar escolha de timbre";
+  pickerClose.setAttribute("aria-label", "Fechar escolha de timbre");
+  pickerHead.appendChild(pickerTitle);
+  pickerHead.appendChild(pickerClose);
+  picker.appendChild(pickerHead);
   picker.appendChild(pickerSubtitle);
   picker.appendChild(pickerList);
-  picker.appendChild(pickerClose);
   let pickerPart: PartId | null = null;
   function openPicker(part: PartId): void {
     pickerPart = part;

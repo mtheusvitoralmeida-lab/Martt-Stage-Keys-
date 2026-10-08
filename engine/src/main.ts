@@ -84,8 +84,8 @@ let modulationReadout: HTMLElement | null = null;
 let modulationSpringButton: HTMLButtonElement | null = null;
 let expression = 1;
 let lastPresetSignature = "";
-type SceneTheme = "green" | "black" | "blue" | "red" | "white";
-const SCENE_THEMES: SceneTheme[] = ["green", "black", "blue", "red", "white"];
+type SceneTheme = "green" | "black" | "blue" | "red" | "white" | "purple" | "amber" | "cyan";
+const SCENE_THEMES: SceneTheme[] = ["green", "black", "blue", "red", "white", "purple", "amber", "cyan"];
 let sceneTheme: SceneTheme = "green";
 let sceneThemeButton: HTMLButtonElement | null = null;
 let lastSavedPresetId: string | null = null;
@@ -1080,7 +1080,21 @@ const SCENE_THEME_LABELS: Record<SceneTheme, string> = {
   blue: "AZUL",
   red: "VERMELHO",
   white: "BRANCO",
+  purple: "VIOLETA",
+  amber: "ÂMBAR",
+  cyan: "CIANO",
 };
+type LayoutPreset = "LIVE" | "FX" | "STUDIO";
+const LAYOUT_PRESETS: Record<LayoutPreset, TabId[]> = {
+  LIVE: ["KEYS", "MIXER", "FX", "SOUND", "PRESET", "MIDI", "ZONES"],
+  FX: ["FX", "SOUND", "PRESET", "MIXER", "KEYS", "MIDI", "ZONES"],
+  STUDIO: ["SOUND", "FX", "KEYS", "MIXER", "PRESET", "MIDI", "ZONES"],
+};
+let layoutPreset: LayoutPreset = "LIVE";
+try {
+  const storedLayout = localStorage.getItem("martt.layout-preset") as LayoutPreset | null;
+  if (storedLayout && storedLayout in LAYOUT_PRESETS) layoutPreset = storedLayout;
+} catch { /* storage opcional */ }
 function applySceneTheme(): void {
   root.dataset.theme = sceneTheme;
   try {
@@ -1097,6 +1111,18 @@ function cycleSceneTheme(): void {
     sceneThemeButton.textContent = `CENÁRIO · ${SCENE_THEME_LABELS[sceneTheme]}`;
     sceneThemeButton.title = `Mudar cenário: ${SCENE_THEME_LABELS[sceneTheme]}`;
   }
+  document.querySelectorAll<HTMLElement>(".theme-swatch").forEach((el) => el.classList.toggle("active", el.dataset.theme === sceneTheme));
+}
+
+function applyLayoutPreset(preset: LayoutPreset): void {
+  layoutPreset = preset;
+  for (const [index, id] of LAYOUT_PRESETS[preset].entries()) {
+    const panel = workspace?.querySelector<HTMLElement>(`[data-panel="${id}"]`);
+    if (panel) panel.style.order = String(index);
+    const tab = tabButtons?.get(id);
+    if (tab) tab.style.order = String(index);
+  }
+  try { localStorage.setItem("martt.layout-preset", preset); } catch { /* storage opcional */ }
 }
 
 function syncViewportLayout(): void {
@@ -1119,7 +1145,7 @@ const app = h("div", "app");
 const topbar = h("header", "topbar");
 const brand = h("div", "brand");
 brand.appendChild(h("span", "brand-main", "MARTT"));
-brand.appendChild(h("span", "brand-sub", "STAGE KEYS"));
+brand.appendChild(h("span", "brand-sub", "MUSIC WORKSTATION"));
 const statusRow = h("div", "status-row");
 const languageSelect = h("select", "language-select") as HTMLSelectElement;
 languageSelect.title = "Selecionar idioma / Select language";
@@ -1141,8 +1167,11 @@ const chipMidi = h("span", "chip", "MIDI");
 const chipLat = h("span", "chip", "— ms");
 sceneThemeButton = h("button", "scene-theme-button", `CENÁRIO · ${SCENE_THEME_LABELS[sceneTheme]}`) as HTMLButtonElement;
 sceneThemeButton.type = "button";
-sceneThemeButton.title = "Mudar cenário: preto, azul, vermelho, branco ou verde";
+sceneThemeButton.title = "Mudar cor e cenário do app";
 sceneThemeButton.addEventListener("click", cycleSceneTheme);
+const designButton = h("button", "scene-theme-button design-button", "DESIGN") as HTMLButtonElement;
+designButton.type = "button";
+designButton.title = "Abrir gerenciamento de fundo e organização dos módulos";
 const resetButton = h("button", "reset-btn", "RESET") as HTMLButtonElement;
 resetButton.type = "button";
 resetButton.title = "Restaurar o preset, mixer, efeitos, MIDI e oitava padrão";
@@ -1150,6 +1179,7 @@ resetButton.addEventListener("click", resetToDefaults);
 statusRow.appendChild(resetButton);
 statusRow.appendChild(languageSelect);
 statusRow.appendChild(sceneThemeButton);
+statusRow.appendChild(designButton);
 statusRow.appendChild(chipAudio);
 statusRow.appendChild(chipMidi);
 statusRow.appendChild(chipLat);
@@ -1183,6 +1213,57 @@ for (const [id, panel] of Object.entries(panels)) {
   panel.el.dataset.panel = id;
   workspace.appendChild(panel.el);
 }
+applyLayoutPreset(layoutPreset);
+
+const designOverlay = h("div", "design-overlay");
+const designModal = h("section", "design-modal");
+const designHead = h("div", "design-head");
+designHead.appendChild(h("div", "design-title", "DESIGN DO APP"));
+const designClose = h("button", "design-close", "×") as HTMLButtonElement;
+designClose.type = "button";
+designClose.setAttribute("aria-label", "Fechar design do app");
+designHead.appendChild(designClose);
+designModal.appendChild(designHead);
+designModal.appendChild(h("div", "design-copy", "Personalize o cenário e escolha a organização mais rápida para seu fluxo de palco."));
+designModal.appendChild(h("div", "design-label", "COR GERAL / FUNDO"));
+const themeGrid = h("div", "theme-grid");
+for (const theme of SCENE_THEMES) {
+  const swatch = h("button", `theme-swatch theme-${theme}`, SCENE_THEME_LABELS[theme]) as HTMLButtonElement;
+  swatch.type = "button";
+  swatch.dataset.theme = theme;
+  swatch.addEventListener("click", () => {
+    sceneTheme = theme;
+    applySceneTheme();
+    sceneThemeButton!.textContent = `CENÁRIO · ${SCENE_THEME_LABELS[theme]}`;
+    themeGrid.querySelectorAll(".theme-swatch").forEach((el) => el.classList.toggle("active", (el as HTMLElement).dataset.theme === theme));
+  });
+  themeGrid.appendChild(swatch);
+}
+themeGrid.querySelectorAll<HTMLElement>(".theme-swatch").forEach((el) => el.classList.toggle("active", el.dataset.theme === sceneTheme));
+designModal.appendChild(themeGrid);
+designModal.appendChild(h("div", "design-label", "ORGANIZAÇÃO DOS MÓDULOS"));
+const layoutGrid = h("div", "layout-grid");
+const layoutNames: Record<LayoutPreset, string> = { LIVE: "PALCO · LIVE", FX: "FOCO · FX / TIMBRES", STUDIO: "STUDIO · CRIAÇÃO" };
+for (const preset of Object.keys(LAYOUT_PRESETS) as LayoutPreset[]) {
+  const option = h("button", "layout-option", layoutNames[preset]) as HTMLButtonElement;
+  option.type = "button";
+  option.title = `Organizar painéis no modo ${layoutNames[preset]}`;
+  option.addEventListener("click", () => {
+    applyLayoutPreset(preset);
+    layoutGrid.querySelectorAll(".layout-option").forEach((el) => el.classList.toggle("active", el.textContent === layoutNames[preset]));
+  });
+  layoutGrid.appendChild(option);
+}
+layoutGrid.querySelectorAll<HTMLElement>(".layout-option").forEach((el) => el.classList.toggle("active", el.textContent === layoutNames[layoutPreset]));
+designModal.appendChild(layoutGrid);
+designModal.appendChild(h("div", "design-hint", "As escolhas ficam salvas neste dispositivo. O áudio, MIDI, presets e timbres não são alterados."));
+designOverlay.appendChild(designModal);
+root.appendChild(designOverlay);
+const setDesignOpen = (open: boolean): void => { designOverlay.classList.toggle("open", open); };
+designButton.addEventListener("click", () => setDesignOpen(true));
+designClose.addEventListener("click", () => setDesignOpen(false));
+designOverlay.addEventListener("click", (event) => { if (event.target === designOverlay) setDesignOpen(false); });
+window.addEventListener("keydown", (event) => { if (event.key === "Escape") setDesignOpen(false); });
 
 const keyboardFooter = h("footer", "keyboard-footer");
 const kbdToolbar = h("div", "kbd-toolbar");
