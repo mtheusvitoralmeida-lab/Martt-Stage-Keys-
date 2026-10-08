@@ -71,7 +71,7 @@ body {
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  padding: 8px 12px 6px;
+  padding: 8px 104px 6px 12px;
   border-bottom: 1px solid var(--line);
   background: linear-gradient(180deg, #15231a 0%, #0b100d 100%);
   box-shadow: 0 2px 12px rgba(0, 0, 0, .35), inset 0 1px 0 rgba(255,255,255,.06);
@@ -879,15 +879,16 @@ body {
 /* ----------------------------------------------------------- partes/chips */
 
 .part-grid {
+  width: min(100%, 760px);
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(112px, 1fr));
-  gap: 6px;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 4px;
 }
 
 .part-chip {
   min-width: 0;
-  min-height: 55px;
-  height: 55px;
+  min-height: 52px;
+  height: 52px;
   display: flex;
   flex-direction: column;
   align-items: flex-start;
@@ -1534,7 +1535,7 @@ body {
 .screen-mode-dock {
   position: fixed;
   z-index: 40;
-  top: max(8px, env(safe-area-inset-top, 0px));
+  top: calc(max(8px, env(safe-area-inset-top, 0px)) + 42px);
   right: max(8px, env(safe-area-inset-right, 0px));
   display: flex;
   flex-direction: row-reverse;
@@ -1902,8 +1903,9 @@ body.learning .btn {
 .quick-presets { padding: 10px; border-color: #315d3c; background: linear-gradient(180deg, #14251a 0%, #0a150d 100%); box-shadow: inset 0 1px 0 rgba(255,255,255,.05), 0 6px 14px rgba(0,0,0,.2); }
 .quick-preset { min-height: 44px; font-weight: 700; }
 @media (orientation: landscape) {
+  .topbar { padding-right: 104px; }
   .workspace { padding: 12px 14px 16px; }
-  .panel-keys .part-grid { grid-template-columns: repeat(6, minmax(110px, 1fr)); }
+  .panel-keys .part-grid { grid-template-columns: repeat(5, minmax(0, 1fr)); }
   .panel-mixer .fader-strip { min-height: 260px; }
   .panel-fx .section { padding: 10px 14px 14px; }
   .knob-grid { gap: 12px 10px; }
@@ -2092,8 +2094,9 @@ body.learning .btn {
 .fx-scene:hover, .fx-scene:active { color: #06170d; background: var(--accent); border-color: var(--accent); }
 @media (max-width: 760px) { .fx-scene-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 760px) {
-  .part-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
-  .part-chip { height: 52px; min-height: 52px; padding: 7px 8px; }
+  .topbar { padding-right: 94px; }
+  .part-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px; }
+  .part-chip { height: 50px; min-height: 50px; padding: 6px 7px; }
   .tone-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
   .tone-card { height: 40px; min-height: 40px; }
   .panel-fx { gap: 8px; }
