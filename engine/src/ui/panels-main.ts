@@ -32,6 +32,7 @@ import { createKnob, unitKnob, type KnobHandle } from "./knob";
 export interface PanelActions {
   setFader(id: FaderId, db: number): void;
   setPartPan(part: PartId, pan: number): void;
+  setPartToneEq(part: PartId, patch: Record<string, number | boolean>): void;
   toggleMute(part: PartId): void;
   toggleSolo(part: PartId): void;
   setActivePart(part: PartId): void;
@@ -355,6 +356,7 @@ export function buildMixerPanel(deps: PanelDeps): Panel {
   const panControls = new Map<PartId, HTMLInputElement>();
   const muteButtons = new Map<PartId, HTMLButtonElement>();
   const soloButtons = new Map<PartId, HTMLButtonElement>();
+  const toneEqKnobs = new Map<string, KnobHandle>();
   const picker = h("div", "fader-sound-picker");
   const pickerHead = h("div", "fader-picker-head");
   const pickerTitle = h("div", "fader-picker-title", "ESCOLHER TIMBRE DO FADER");
@@ -464,8 +466,48 @@ export function buildMixerPanel(deps: PanelDeps): Panel {
     strip.appendChild(fader.el);
   }
 
+  const toneEqSec = section("TONE EQ · PARTE ATIVA");
+  const toneEqReset = toggleButton("RESET EQ", () => {
+    const part = lastState.preset.parts.find((p) => p.id === lastState.ui.activePart);
+    if (part) deps.actions.setPartToneEq(part.id, { on: true, low: 0, lowMid: 0, mid: 0, high: 0 });
+  }, "fx-reset");
+  toneEqReset.title = "Zerar o EQ somente do timbre ativo";
+  toneEqSec.querySelector(".section-head")?.appendChild(toneEqReset);
+  const toneEqLine = h("div", "tone-eq-frequency-line");
+  ["60", "250", "1k", "4k", "12k"].forEach((label) => toneEqLine.appendChild(h("span", "tone-eq-frequency-label", label)));
+  toneEqSec.appendChild(toneEqLine);
+  const toneEqGrid = h("div", "knob-grid tone-eq-grid");
+  const toneBands = [
+    { key: "low", label: "GRAVE", freq: "110 Hz", value: (p: AppState["preset"]["parts"][number]) => p.toneEq?.low ?? 0 },
+    { key: "lowMid", label: "MÉDIO-GRAVE", freq: "360 Hz", value: (p: AppState["preset"]["parts"][number]) => p.toneEq?.lowMid ?? 0 },
+    { key: "mid", label: "MÉDIO", freq: "1.4 kHz", value: (p: AppState["preset"]["parts"][number]) => p.toneEq?.mid ?? 0 },
+    { key: "high", label: "AGUDO", freq: "5.2 kHz", value: (p: AppState["preset"]["parts"][number]) => p.toneEq?.high ?? 0 },
+  ] as const;
+  for (const band of toneBands) {
+    const knob = createKnob({
+      id: `part.active.toneEq.${band.key}`,
+      label: band.label,
+      value: 0,
+      min: -15,
+      max: 15,
+      bipolar: true,
+      resetValue: 0,
+      format: unitKnob("dB"),
+      onInput: (value) => deps.actions.setPartToneEq(lastState.ui.activePart, { [band.key]: value }),
+      onLongPress: () => openMappingMenu(`part.${lastState.ui.activePart}.toneEq.${band.key}`, `${band.label} · ${lastState.ui.activePart}`),
+    });
+    toneEqKnobs.set(band.key, knob);
+    const wrap = h("div", "tone-eq-band");
+    wrap.appendChild(knob.el);
+    wrap.appendChild(h("span", "tone-eq-band-freq", band.freq));
+    toneEqGrid.appendChild(wrap);
+  }
+  toneEqSec.appendChild(toneEqGrid);
+  toneEqSec.appendChild(h("div", "hint", "EQ independente do timbre ativo. Segure uma banda para MAPEAR no controlador MIDI; RESET EQ zera somente esta parte."));
+
   el.appendChild(hint);
   el.appendChild(strip);
+  el.appendChild(toneEqSec);
   el.appendChild(picker);
   el.appendChild(mappingMenu);
 
@@ -475,6 +517,7 @@ export function buildMixerPanel(deps: PanelDeps): Panel {
       for (const f of faders.values()) f.tick();
     },
     refresh: (state) => {
+      lastState = state;
       for (const [id, fader] of faders) {
         const db =
           id === "MASTER"
@@ -493,6 +536,10 @@ export function buildMixerPanel(deps: PanelDeps): Panel {
         panControls.get(part)!.value = String(Math.round(p.pan * 100));
         muteButtons.get(part)!.classList.toggle("on", p.mute);
         soloButtons.get(part)!.classList.toggle("on", p.solo);
+      }
+      const activePart = state.preset.parts.find((p) => p.id === state.ui.activePart);
+      if (activePart) {
+        for (const band of toneBands) toneEqKnobs.get(band.key)?.setValue(band.value(activePart));
       }
     },
   };

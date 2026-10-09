@@ -155,6 +155,7 @@ export interface PartState {
   octave: number;
   transpose: number;
   zone: ZoneMode;
+  toneEq?: ToneEqState;
 }
 
 export interface EqState {
@@ -165,6 +166,19 @@ export interface EqState {
   midFc: number;
   midQ: number;
   high: number;
+  highFc: number;
+}
+
+/** EQ musical independente de cada parte: grave, médio-grave, médio e agudo. */
+export interface ToneEqState {
+  on: boolean;
+  low: number;
+  lowMid: number;
+  mid: number;
+  high: number;
+  lowFc: number;
+  lowMidFc: number;
+  midFc: number;
   highFc: number;
 }
 

@@ -17,6 +17,7 @@ import {
   type PcmBuffer,
   type PartId,
   type SampleZone,
+  type ToneEqState,
 } from "../types";
 import { EffectsChain } from "./effects";
 import { loadMeterWorklet, METER_PROCESSOR_NAME, type MeterFrame } from "./worklet";
@@ -51,6 +52,12 @@ export interface PartRuntime {
   instrument: InstrumentDef | null;
   voices: VoiceHandle[];
   lastPitch: number | null;
+  toneEq: {
+    low: BiquadFilterNode;
+    lowMid: BiquadFilterNode;
+    mid: BiquadFilterNode;
+    high: BiquadFilterNode;
+  };
 }
 
 export interface EngineOptions {
@@ -108,7 +115,19 @@ export class MarttEngine {
       const pan = ctx.createStereoPanner();
       const analyser = ctx.createAnalyser();
       analyser.fftSize = 1024;
-      input.connect(pan);
+      const low = ctx.createBiquadFilter();
+      const lowMid = ctx.createBiquadFilter();
+      const mid = ctx.createBiquadFilter();
+      const high = ctx.createBiquadFilter();
+      low.type = "lowshelf";
+      lowMid.type = "peaking";
+      mid.type = "peaking";
+      high.type = "highshelf";
+      input.connect(low);
+      low.connect(lowMid);
+      lowMid.connect(mid);
+      mid.connect(high);
+      high.connect(pan);
       pan.connect(analyser);
       pan.connect(this.mixBus);
       this.parts.set(id, {
@@ -126,6 +145,7 @@ export class MarttEngine {
         instrument: null,
         voices: [],
         lastPitch: null,
+        toneEq: { low, lowMid, mid, high },
       });
     }
 
@@ -271,6 +291,26 @@ export class MarttEngine {
     if (!p) return;
     p.panValue = Math.max(-1, Math.min(1, pan));
     p.pan.pan.value = p.panValue;
+  }
+
+  setPartToneEq(part: PartId, state: Partial<ToneEqState>): void {
+    const p = this.parts.get(part);
+    if (!p) return;
+    const s = {
+      on: true, low: 0, lowMid: 0, mid: 0, high: 0,
+      lowFc: 110, lowMidFc: 360, midFc: 1400, highFc: 5200,
+      ...state,
+    };
+    p.toneEq.low.gain.value = s.on ? s.low : 0;
+    p.toneEq.low.frequency.value = s.lowFc;
+    p.toneEq.lowMid.gain.value = s.on ? s.lowMid : 0;
+    p.toneEq.lowMid.frequency.value = s.lowMidFc;
+    p.toneEq.lowMid.Q.value = 0.8;
+    p.toneEq.mid.gain.value = s.on ? s.mid : 0;
+    p.toneEq.mid.frequency.value = s.midFc;
+    p.toneEq.mid.Q.value = 0.9;
+    p.toneEq.high.gain.value = s.on ? s.high : 0;
+    p.toneEq.high.frequency.value = s.highFc;
   }
 
   setPartMute(part: PartId, mute: boolean): void {

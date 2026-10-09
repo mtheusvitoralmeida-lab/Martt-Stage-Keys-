@@ -1909,6 +1909,28 @@ body.learning .btn {
 .control-context-actions .btn { min-height: 34px; padding: 6px 8px; font-size: 9px; }
 .context-secondary { border-color: rgba(255,255,255,.18); color: var(--muted); }
 .control-context-menu .btn.danger { color: #ffaaa0; border-color: rgba(255,120,105,.42); }
+.tone-eq-frequency-line {
+  position: relative;
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-end;
+  height: 42px;
+  margin: 7px 8px 2px;
+  padding: 0 3px 5px;
+  border-bottom: 1px solid rgba(146, 255, 177, .45);
+  background: linear-gradient(165deg, transparent 47%, rgba(126, 255, 163, .7) 49%, transparent 52%);
+}
+.tone-eq-frequency-line::before {
+  content: "";
+  position: absolute;
+  inset: 4px 0 5px;
+  background: repeating-linear-gradient(90deg, transparent 0 24%, rgba(255,255,255,.08) 24.3% 24.7%);
+  pointer-events: none;
+}
+.tone-eq-frequency-label { position: relative; color: var(--muted); font: 8px var(--mono); }
+.tone-eq-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 5px; }
+.tone-eq-band { min-width: 0; display: grid; justify-items: center; gap: 2px; }
+.tone-eq-band-freq { color: var(--muted); font: 8px var(--mono); }
 .knob { padding: 7px 4px 8px; border: 1px solid transparent; border-radius: 8px; }
 .knob:hover, .knob.dragging { border-color: rgba(124,255,155,.24); background: rgba(124,255,155,.035); }
 .knob-svg { filter: drop-shadow(0 4px 8px rgba(0,0,0,.8)); }

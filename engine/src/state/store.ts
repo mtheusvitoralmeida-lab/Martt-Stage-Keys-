@@ -16,6 +16,7 @@ import {
   type PartId,
   type PresetData,
   type ReverbState,
+  type ToneEqState,
 } from "../types";
 
 export type TabId = "KEYS" | "MIXER" | "FX" | "SOUND" | "PRESET" | "MIDI" | "ZONES";
@@ -119,6 +120,18 @@ export const DEFAULT_CREATIVE: CreativeFxState = {
 
 export const DEFAULT_GLIDE: GlideState = { on: false, time: 0.12 };
 
+export const DEFAULT_TONE_EQ: ToneEqState = {
+  on: true,
+  low: 0,
+  lowMid: 0,
+  mid: 0,
+  high: 0,
+  lowFc: 110,
+  lowMidFc: 360,
+  midFc: 1400,
+  highFc: 5200,
+};
+
 export const DEFAULT_MIDI: MidiState = {
   channel: "any",
   programChange: true,
@@ -136,6 +149,7 @@ export function defaultParts(): PartState[] {
     octave: 0,
     transpose: 0,
     zone: "FULL",
+    toneEq: { ...DEFAULT_TONE_EQ },
   }));
 }
 

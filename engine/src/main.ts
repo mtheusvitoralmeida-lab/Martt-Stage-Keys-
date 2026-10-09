@@ -25,6 +25,7 @@ import {
   findPreset,
   importPreset,
   listUserPresets,
+  normalizePreset,
   presetsMirror,
   restorePresetsMirror,
   saveUserPreset,
@@ -118,13 +119,19 @@ const midi = new MidiInput({
   onEvent: (ev, device) => handleMidiEvent(ev, device),
   onDevices: (devs) => {
     midiDevices = devs;
+    if (devs.length) store.patchUi({ status: `MIDI DETECTADO · ${devs.map((d) => d.name).join(" · ")}` });
     store.notifyNow();
   },
   onState: (s) => {
     midiStatus = s;
+    if (!s.available && s.error) store.patchUi({ status: s.error });
     store.notifyNow();
   },
 });
+
+// Identificação antecipada: o painel MIDI já abre com o hardware encontrado,
+// sem esperar o usuário entrar na aba ou tocar uma primeira nota.
+void midi.init(false);
 
 /** ------------------------------------------------------------- utilidades */
 
@@ -198,6 +205,7 @@ async function applyPresetToEngine(preset: PresetData, loadInstruments = true): 
     engine.setPartSolo(part.id, part.solo);
     engine.setPartOctave(part.id, part.octave);
     engine.setPartTranspose(part.id, part.transpose);
+    engine.setPartToneEq(part.id, part.toneEq ?? {});
   }
   if (!loadInstruments) return;
   for (const part of preset.parts) {
@@ -393,7 +401,7 @@ function applyMappingValue(target: string, value: number): void {
     return;
   }
   if (target.startsWith("part.")) {
-    const [, id, prop] = target.split(".");
+    const [, id, prop, toneBand] = target.split(".");
     const part = id as PartId;
     if (prop === "volume") {
       const db = -60 + v * 66;
@@ -409,6 +417,15 @@ function applyMappingValue(target: string, value: number): void {
         if (p) p.pan = pan;
       });
       engine.setPartPan(part, pan);
+    } else if (prop === "toneEq" && toneBand) {
+      const gain = -15 + v * 30;
+      const current = store.get().preset.parts.find((x) => x.id === part)?.toneEq;
+      const patch = { ...(current ?? {}), [toneBand]: gain };
+      store.update((d) => {
+        const p = d.preset.parts.find((x) => x.id === part);
+        if (p) p.toneEq = { on: true, low: 0, lowMid: 0, mid: 0, high: 0, lowFc: 110, lowMidFc: 360, midFc: 1400, highFc: 5200, ...p.toneEq, [toneBand]: gain } as typeof p.toneEq;
+      });
+      engine.setPartToneEq(part, patch);
     }
     return;
   }
@@ -884,6 +901,15 @@ const panelDeps: PanelDeps = {
         if (p) p.pan = pan;
       });
       engine.setPartPan(part, pan);
+      schedulePersist();
+    },
+    setPartToneEq(part, patch) {
+      store.update((d) => {
+        const p = d.preset.parts.find((x) => x.id === part);
+        if (p) p.toneEq = { ...p.toneEq, ...patch } as typeof p.toneEq;
+      });
+      const updated = store.get().preset.parts.find((x) => x.id === part);
+      if (updated) engine.setPartToneEq(part, updated.toneEq ?? {});
       schedulePersist();
     },
     toggleMute(part) {
@@ -1682,6 +1708,9 @@ async function bootEngine(): Promise<void> {
     }
   }
   if (!initial) initial = FACTORY_PRESETS[0];
+  const wasFactory = Boolean(initial.factory);
+  initial = normalizePreset(initial);
+  if (wasFactory) initial.factory = true;
   store.replacePreset(initial);
   const initialTone = initial.parts.find((part) => part.instrumentId);
   if (initialTone) store.patchUi({ activePart: initialTone.id });

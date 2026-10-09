@@ -13,6 +13,7 @@ import {
   DEFAULT_GLIDE,
   DEFAULT_MIDI,
   DEFAULT_REVERB,
+  DEFAULT_TONE_EQ,
   createPreset,
   defaultParts,
 } from "./store";
@@ -181,7 +182,9 @@ export function normalizePreset(input: PresetInput): PresetData {
   const base = createPreset(input.name ?? "Preset", input.id ?? `p${Date.now().toString(36)}`);
   const parts: PartState[] = defaultParts().map((def) => {
     const found = (input.parts ?? []).find((p) => p.id === def.id);
-    return found ? { ...def, ...found, id: def.id } : def;
+    return found
+      ? { ...def, ...found, id: def.id, toneEq: { ...DEFAULT_TONE_EQ, ...(found.toneEq ?? {}) } }
+      : def;
   });
   return {
     ...base,

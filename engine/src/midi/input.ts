@@ -229,6 +229,7 @@ export interface MidiHandler {
 /** Controlador de entrada MIDI (Web MIDI API). */
 export class MidiInput {
   private access: MIDIAccess | null = null;
+  private initPromise: Promise<boolean> | null = null;
   private devices: MidiDeviceInfo[] = [];
   available = false;
   error: string | null = null;
@@ -237,6 +238,15 @@ export class MidiInput {
   constructor(private readonly handler: MidiHandler) {}
 
   async init(requestSysex = false): Promise<boolean> {
+    if (this.access) return true;
+    if (this.initPromise) return this.initPromise;
+    this.initPromise = this.initialize(requestSysex);
+    const result = await this.initPromise;
+    this.initPromise = null;
+    return result;
+  }
+
+  private async initialize(requestSysex: boolean): Promise<boolean> {
     const nav = navigator as Navigator & { requestMIDIAccess?: (o?: MIDIOptions) => Promise<MIDIAccess> };
     if (!nav.requestMIDIAccess) {
       this.available = false;
