@@ -1461,8 +1461,8 @@ body {
 }
 
 .key.white.down {
-  background: linear-gradient(180deg, var(--accent) 0%, #46c273 100%);
-  box-shadow: inset 0 0 18px rgba(0, 0, 0, 0.35);
+  background: linear-gradient(180deg, #4baf70 0%, #24643e 100%);
+  box-shadow: inset 0 0 18px rgba(0, 0, 0, 0.46), 0 0 6px rgba(62, 173, 104, 0.28);
 }
 
 .key.black {
@@ -1475,7 +1475,8 @@ body {
 }
 
 .key.black.down {
-  background: linear-gradient(180deg, #4ade80 0%, #1f7a4a 100%);
+  background: linear-gradient(180deg, #398f5c 0%, #123c27 100%);
+  box-shadow: 0 4px 8px rgba(0, 0, 0, 0.8), inset 0 -3px 5px rgba(151, 255, 180, 0.12);
 }
 .exposure-toggle {
   margin-left: auto;
@@ -2608,14 +2609,17 @@ body.learning .btn {
 .split-marker, .split-label { display: none !important; }
 
 /* Teclas com aparência normal em repouso e durante a execução. */
-.key.white.in-left-zone,
-.key.white.down {
+.key.white.in-left-zone {
   background: linear-gradient(180deg, #e8efe9 0%, #c9d3cd 88%, #aab5af 100%);
   box-shadow: inset -2px 0 4px rgba(0, 0, 0, 0.25);
 }
+.key.white.down {
+  background: linear-gradient(180deg, #4baf70 0%, #24643e 100%);
+  box-shadow: inset 0 0 18px rgba(0, 0, 0, 0.46), 0 0 6px rgba(62, 173, 104, 0.28);
+}
 .key.black.down {
-  background: linear-gradient(180deg, #2c3336 0%, #10161a 75%, #05080a 100%);
-  box-shadow: 0 4px 8px rgba(0, 0, 0, 0.8), inset 0 -3px 5px rgba(255, 255, 255, 0.06);
+  background: linear-gradient(180deg, #398f5c 0%, #123c27 100%);
+  box-shadow: 0 4px 8px rgba(0, 0, 0, 0.8), inset 0 -3px 5px rgba(151, 255, 180, 0.12);
 }
 
 /* Menu aberto pelo toque longo em um timbre para escolher PIANO, RHODES, PAD etc. */

@@ -231,7 +231,6 @@ export function parseSf2(input: ArrayBuffer | Uint8Array): Sf2Document {
       const gens = readGens(igen, genNdx, nextGenNdx);
       let sampleIndex = -1;
       for (const g of gens) if (g.oper === GEN.SAMPLE_ID) sampleIndex = g.lo | (g.hi << 8);
-      if (sampleIndex < 0) continue;
       zones.push({ gens, sampleIndex });
     }
     instruments.push({ name: readAscii(inst.u8, inst.offset + off, 20), zones });
@@ -253,7 +252,6 @@ export function parseSf2(input: ArrayBuffer | Uint8Array): Sf2Document {
       const gens = readGens(pgen, genNdx, nextGenNdx);
       let instrumentIndex = -1;
       for (const g of gens) if (g.oper === GEN.INSTRUMENT) instrumentIndex = g.lo | (g.hi << 8);
-      if (instrumentIndex < 0 || instrumentIndex >= instruments.length) continue;
       zones.push({ gens, instrumentIndex });
     }
     presets.push({
@@ -288,6 +286,26 @@ export function genValue(gens: Sf2Gen[], oper: number): number | null {
 export function genRange(gens: Sf2Gen[], oper: number): [number, number] | null {
   for (const g of gens) if (g.oper === oper) return [g.lo, g.hi];
   return null;
+}
+
+/** Combina a zona global com a zona local conforme a regra aditiva do SF2. */
+function mergeGens(globalGens: Sf2Gen[], localGens: Sf2Gen[]): Sf2Gen[] {
+  const merged = globalGens.map((g) => ({ ...g }));
+  for (const local of localGens) {
+    const previous = merged.find((g) => g.oper === local.oper);
+    if (!previous) {
+      merged.push({ ...local });
+      continue;
+    }
+    if (local.oper === GEN.KEY_RANGE || local.oper === GEN.VEL_RANGE) {
+      previous.lo = Math.max(previous.lo, local.lo);
+      previous.hi = Math.min(previous.hi, local.hi);
+    } else {
+      previous.lo += local.lo;
+      previous.hi += local.hi;
+    }
+  }
+  return merged;
 }
 
 /** timecents -> segundos */
@@ -377,17 +395,21 @@ export function buildPresetInstrument(
   if (!preset) throw new Error("Preset inexistente");
   const cache = opts.cache ?? new Map<string, PcmBuffer>();
   const zones: SampleZone[] = [];
+  const presetGlobal = preset.zones.find((z) => z.instrumentIndex < 0)?.gens ?? [];
 
   for (const pz of preset.zones) {
     const inst = doc.instruments[pz.instrumentIndex];
     if (!inst) continue;
-    const pKey = genRange(pz.gens, GEN.KEY_RANGE);
-    const pVel = genRange(pz.gens, GEN.VEL_RANGE);
+    const pGens = mergeGens(presetGlobal, pz.gens);
+    const instrumentGlobal = inst.zones.find((z) => z.sampleIndex < 0)?.gens ?? [];
+    const pKey = genRange(pGens, GEN.KEY_RANGE);
+    const pVel = genRange(pGens, GEN.VEL_RANGE);
     for (const iz of inst.zones) {
       const sh = doc.samples[iz.sampleIndex];
       if (!sh) continue;
-      const iKey = genRange(iz.gens, GEN.KEY_RANGE);
-      const iVel = genRange(iz.gens, GEN.VEL_RANGE);
+      const iGens = mergeGens(instrumentGlobal, iz.gens);
+      const iKey = genRange(iGens, GEN.KEY_RANGE);
+      const iVel = genRange(iGens, GEN.VEL_RANGE);
       const keyLow = Math.max(pKey?.[0] ?? 0, iKey?.[0] ?? 0);
       const keyHigh = Math.min(pKey?.[1] ?? 127, iKey?.[1] ?? 127);
       const velLow = Math.max(pVel?.[0] ?? 0, iVel?.[0] ?? 0);
@@ -395,13 +417,13 @@ export function buildPresetInstrument(
       if (keyLow > keyHigh || velLow > velHigh) continue;
 
       const startOff =
-        (genValue(iz.gens, GEN.START_ADDRS_OFFSET) ?? 0) +
-        (genValue(iz.gens, GEN.START_ADDRS_COARSE) ?? 0) * 32768 +
-        (genValue(pz.gens, GEN.START_ADDRS_OFFSET) ?? 0);
+        (genValue(iGens, GEN.START_ADDRS_OFFSET) ?? 0) +
+        (genValue(iGens, GEN.START_ADDRS_COARSE) ?? 0) * 32768 +
+        (genValue(pGens, GEN.START_ADDRS_OFFSET) ?? 0);
       const endOff =
-        (genValue(iz.gens, GEN.END_ADDRS_OFFSET) ?? 0) +
-        (genValue(iz.gens, GEN.END_ADDRS_COARSE) ?? 0) * 32768 +
-        (genValue(pz.gens, GEN.END_ADDRS_OFFSET) ?? 0);
+        (genValue(iGens, GEN.END_ADDRS_OFFSET) ?? 0) +
+        (genValue(iGens, GEN.END_ADDRS_COARSE) ?? 0) * 32768 +
+        (genValue(pGens, GEN.END_ADDRS_OFFSET) ?? 0);
 
       const cacheKey = `${iz.sampleIndex}:${startOff}:${endOff}`;
       let buffer = cache.get(cacheKey);
@@ -412,59 +434,61 @@ export function buildPresetInstrument(
         cache.set(cacheKey, buffer);
       }
 
-      const modes = genValue(iz.gens, GEN.SAMPLE_MODES) ?? 0;
+      const modes = genValue(iGens, GEN.SAMPLE_MODES) ?? 0;
       const loop = modes === 1 || modes === 3;
       const base = sh.start + startOff;
       const loopStartRaw =
         sh.startLoop +
-        (genValue(iz.gens, GEN.START_LOOP_ADDRS_OFFSET) ?? 0) +
-        (genValue(iz.gens, GEN.START_LOOP_ADDRS_COARSE) ?? 0) * 32768 -
+        (genValue(iGens, GEN.START_LOOP_ADDRS_OFFSET) ?? 0) +
+        (genValue(iGens, GEN.START_LOOP_ADDRS_COARSE) ?? 0) * 32768 -
         base;
       const loopEndRaw =
         sh.endLoop +
-        (genValue(iz.gens, GEN.END_LOOP_ADDRS_OFFSET) ?? 0) +
-        (genValue(iz.gens, GEN.END_LOOP_ADDRS_COARSE) ?? 0) * 32768 -
+        (genValue(iGens, GEN.END_LOOP_ADDRS_OFFSET) ?? 0) +
+        (genValue(iGens, GEN.END_LOOP_ADDRS_COARSE) ?? 0) * 32768 -
         base;
 
-      const rootOverride = genValue(iz.gens, GEN.OVERRIDING_ROOT_KEY);
+      const rootOverride = genValue(iGens, GEN.OVERRIDING_ROOT_KEY);
       const rootKey = rootOverride !== null && rootOverride >= 0 ? rootOverride : sh.originalKey;
 
       const attCb =
-        (genValue(iz.gens, GEN.INITIAL_ATTENUATION) ?? 0) +
-        (genValue(pz.gens, GEN.INITIAL_ATTENUATION) ?? 0);
-      const panRaw = (genValue(iz.gens, GEN.PAN) ?? 0) + (genValue(pz.gens, GEN.PAN) ?? 0);
+        (genValue(iGens, GEN.INITIAL_ATTENUATION) ?? 0) +
+        (genValue(pGens, GEN.INITIAL_ATTENUATION) ?? 0);
+      const panRaw = (genValue(iGens, GEN.PAN) ?? 0) + (genValue(pGens, GEN.PAN) ?? 0);
 
       const attack = timecentsToSeconds(
-        (genValue(iz.gens, GEN.ATTACK_VOL_ENV) ?? -12000) +
-          (genValue(pz.gens, GEN.ATTACK_VOL_ENV) ?? 0),
+        (genValue(iGens, GEN.ATTACK_VOL_ENV) ?? -12000) +
+          (genValue(pGens, GEN.ATTACK_VOL_ENV) ?? 0),
       );
       const hold = timecentsToSeconds(
-        (genValue(iz.gens, GEN.HOLD_VOL_ENV) ?? -12000) +
-          (genValue(pz.gens, GEN.HOLD_VOL_ENV) ?? 0),
+        (genValue(iGens, GEN.HOLD_VOL_ENV) ?? -12000) +
+          (genValue(pGens, GEN.HOLD_VOL_ENV) ?? 0),
       );
       const decay = timecentsToSeconds(
-        (genValue(iz.gens, GEN.DECAY_VOL_ENV) ?? -12000) +
-          (genValue(pz.gens, GEN.DECAY_VOL_ENV) ?? 0),
+        (genValue(iGens, GEN.DECAY_VOL_ENV) ?? -12000) +
+          (genValue(pGens, GEN.DECAY_VOL_ENV) ?? 0),
       );
       const sustainCb =
-        (genValue(iz.gens, GEN.SUSTAIN_VOL_ENV) ?? 0) +
-        (genValue(pz.gens, GEN.SUSTAIN_VOL_ENV) ?? 0);
+        (genValue(iGens, GEN.SUSTAIN_VOL_ENV) ?? 0) +
+        (genValue(pGens, GEN.SUSTAIN_VOL_ENV) ?? 0);
       const release = timecentsToSeconds(
-        (genValue(iz.gens, GEN.RELEASE_VOL_ENV) ?? -12000) +
-          (genValue(pz.gens, GEN.RELEASE_VOL_ENV) ?? 0),
+        (genValue(iGens, GEN.RELEASE_VOL_ENV) ?? -12000) +
+          (genValue(pGens, GEN.RELEASE_VOL_ENV) ?? 0),
       );
 
       const tune =
-        (genValue(iz.gens, GEN.FINE_TUNE) ?? 0) +
-        (genValue(pz.gens, GEN.FINE_TUNE) ?? 0) +
-        ((genValue(iz.gens, GEN.COARSE_TUNE) ?? 0) +
-          (genValue(pz.gens, GEN.COARSE_TUNE) ?? 0)) *
+        (genValue(iGens, GEN.FINE_TUNE) ?? 0) +
+        (genValue(pGens, GEN.FINE_TUNE) ?? 0) +
+        ((genValue(iGens, GEN.COARSE_TUNE) ?? 0) +
+          (genValue(pGens, GEN.COARSE_TUNE) ?? 0)) *
           100 +
         sh.correction;
 
-      const fcCents = genValue(iz.gens, GEN.INITIAL_FILTER_FC);
+      const fcCents = (genValue(iGens, GEN.INITIAL_FILTER_FC) ?? 13500) +
+        (genValue(pGens, GEN.INITIAL_FILTER_FC) ?? 0);
       const filterFc = fcCents === null ? 20000 : absCentsToHz(fcCents);
-      const filterQ = centibelsToGain((genValue(iz.gens, GEN.INITIAL_FILTER_Q) ?? 0) / 10);
+      const filterQ = centibelsToGain(((genValue(iGens, GEN.INITIAL_FILTER_Q) ?? 0) +
+        (genValue(pGens, GEN.INITIAL_FILTER_Q) ?? 0)) / 10);
 
       zones.push({
         keyLow,
@@ -516,9 +540,12 @@ export function presetInfoList(doc: Sf2Document): {
     bank: p.bank,
     program: p.program,
     programChange: p.bank <= 127 ? p.program : null,
-    instruments: p.zones.map((z) => doc.instruments[z.instrumentIndex]?.name ?? "?"),
+    instruments: p.zones
+      .filter((z) => z.instrumentIndex >= 0)
+      .map((z) => doc.instruments[z.instrumentIndex]?.name ?? "?")
+      .filter((name, index, names) => name !== "?" && names.indexOf(name) === index),
     zoneCount: p.zones.reduce(
-      (acc, z) => acc + (doc.instruments[z.instrumentIndex]?.zones.length ?? 0),
+      (acc, z) => acc + (z.instrumentIndex >= 0 ? (doc.instruments[z.instrumentIndex]?.zones.filter((iz) => iz.sampleIndex >= 0).length ?? 0) : 0),
       0,
     ),
   }));

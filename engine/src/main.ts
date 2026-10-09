@@ -260,7 +260,6 @@ function handleMidiEvent(ev: MidiEvent, device: string): void {
     pushLog(ev, device);
     return;
   }
-  pushLog(ev, device);
 
   // MIDI LEARN tem prioridade sobre o mapeamento padrão
   const learn = state.ui.learnTarget;
@@ -296,9 +295,11 @@ function handleMidiEvent(ev: MidiEvent, device: string): void {
   switch (ev.type) {
     case "noteon":
       routeNoteOn(ev.data1, ev.data2);
+      pushLog(ev, device);
       break;
     case "noteoff":
       routeNoteOff(ev.data1);
+      pushLog(ev, device);
       break;
     case "pitchbend":
       pitchBendValue = clamp(ev.bend, -1, 1);
@@ -331,6 +332,7 @@ function handleMidiEvent(ev: MidiEvent, device: string): void {
     default:
       break;
   }
+  if (ev.type !== "noteon" && ev.type !== "noteoff") pushLog(ev, device);
 }
 
 function handleCc(cc: number, value: number): void {

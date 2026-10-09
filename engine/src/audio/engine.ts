@@ -251,6 +251,12 @@ export class MarttEngine {
     const p = this.parts.get(part);
     if (!p) return;
     p.instrument = instrument;
+    // Converte os PCM fora do caminho crítico do Note On. Assim a primeira
+    // tecla de um SF2 recém-selecionado não precisa criar AudioBuffer em tempo
+    // real, evitando um estalo ou atraso perceptível no palco.
+    if (instrument) {
+      for (const zone of instrument.zones) this.audioBuffer(zone.buffer);
+    }
   }
 
   setPartVolume(part: PartId, db: number): void {
