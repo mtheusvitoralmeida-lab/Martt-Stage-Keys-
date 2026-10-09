@@ -48,6 +48,7 @@ export interface PanelActions {
   setChorus(patch: Record<string, number | boolean>): void;
   setCreative(patch: Record<string, number | boolean>): void;
   beginLearn(target: string): void;
+  removeMappingsForTarget(target: string): void;
   startNoteDetection(): void;
   stopNoteDetection(): void;
   setTab(tab: TabId): void;
@@ -368,6 +369,37 @@ export function buildMixerPanel(deps: PanelDeps): Panel {
   picker.appendChild(pickerSubtitle);
   picker.appendChild(pickerList);
   let pickerPart: PartId | null = null;
+  const mappingMenu = h("div", "control-context-menu");
+  const mappingTitle = h("div", "control-context-title", "CONTROLE");
+  const mappingTarget = h("div", "control-context-target", "—");
+  const mappingActions = h("div", "control-context-actions");
+  const mappingClose = toggleButton("×", () => mappingMenu.classList.remove("visible"), "picker-close");
+  let mappingTargetId = "";
+  mappingMenu.appendChild(mappingClose);
+  mappingMenu.appendChild(mappingTitle);
+  mappingMenu.appendChild(mappingTarget);
+  mappingMenu.appendChild(mappingActions);
+  function openMappingMenu(target: string, label: string, extra?: { label: string; run: () => void }): void {
+    mappingTargetId = target;
+    mappingTarget.textContent = label;
+    mappingActions.textContent = "";
+    if (extra) {
+      mappingActions.appendChild(toggleButton(extra.label, () => {
+        extra.run();
+        mappingMenu.classList.remove("visible");
+      }, "context-secondary"));
+    }
+    mappingActions.appendChild(toggleButton("MAPEAR", () => {
+      deps.actions.beginLearn(mappingTargetId);
+      mappingMenu.classList.remove("visible");
+    }, "primary"));
+    mappingActions.appendChild(toggleButton("DELETAR", () => {
+      deps.actions.removeMappingsForTarget(mappingTargetId);
+      mappingMenu.classList.remove("visible");
+    }, "danger"));
+    mappingActions.appendChild(toggleButton("CANCELAR", () => mappingMenu.classList.remove("visible"), "context-secondary"));
+    mappingMenu.classList.add("visible");
+  }
   function openPicker(part: PartId): void {
     pickerPart = part;
     pickerTitle.textContent = `TIMBRE DO FADER · ${part}`;
@@ -421,9 +453,11 @@ export function buildMixerPanel(deps: PanelDeps): Panel {
       footer,
       getMeter: isPart ? () => deps.getPartPeak(id as PartId) : undefined,
       onInput: (db) => deps.actions.setFader(id, db),
-      onLongPress: isPart
-        ? () => openPicker(id as PartId)
-        : () => deps.actions.beginLearn(target),
+      onLongPress: () => openMappingMenu(
+        target,
+        `${FADER_LABEL[id]} · controle independente`,
+        isPart ? { label: "ESCOLHER TIMBRE", run: () => openPicker(id as PartId) } : undefined,
+      ),
       onHaptic: (kind) => deps.actions.haptic(kind),
     });
     faders.set(id, fader);
@@ -433,6 +467,7 @@ export function buildMixerPanel(deps: PanelDeps): Panel {
   el.appendChild(hint);
   el.appendChild(strip);
   el.appendChild(picker);
+  el.appendChild(mappingMenu);
 
   return {
     el,
@@ -469,6 +504,31 @@ export function buildFxPanel(deps: PanelDeps): Panel {
   const el = h("div", "panel panel-fx");
   const knobs: { knob: KnobHandle; get: (s: AppState) => number }[] = [];
   const toggles: { btn: HTMLButtonElement; get: (s: AppState) => boolean }[] = [];
+  const mappingMenu = h("div", "control-context-menu");
+  const mappingClose = toggleButton("×", () => mappingMenu.classList.remove("visible"), "picker-close");
+  const mappingTitle = h("div", "control-context-title", "CONTROLE DE EFEITO");
+  const mappingTarget = h("div", "control-context-target", "—");
+  const mappingActions = h("div", "control-context-actions");
+  let mappingTargetId = "";
+  mappingMenu.appendChild(mappingClose);
+  mappingMenu.appendChild(mappingTitle);
+  mappingMenu.appendChild(mappingTarget);
+  mappingMenu.appendChild(mappingActions);
+  function openMappingMenu(target: string, label: string): void {
+    mappingTargetId = target;
+    mappingTarget.textContent = label;
+    mappingActions.textContent = "";
+    mappingActions.appendChild(toggleButton("MAPEAR", () => {
+      deps.actions.beginLearn(mappingTargetId);
+      mappingMenu.classList.remove("visible");
+    }, "primary"));
+    mappingActions.appendChild(toggleButton("DELETAR", () => {
+      deps.actions.removeMappingsForTarget(mappingTargetId);
+      mappingMenu.classList.remove("visible");
+    }, "danger"));
+    mappingActions.appendChild(toggleButton("CANCELAR", () => mappingMenu.classList.remove("visible"), "context-secondary"));
+    mappingMenu.classList.add("visible");
+  }
 
   const scenes = section("FX SCENES · TOQUE RÁPIDO");
   const sceneGrid = h("div", "fx-scene-grid");
@@ -510,7 +570,10 @@ export function buildFxPanel(deps: PanelDeps): Panel {
     opts: Parameters<typeof createKnob>[0],
     get: (s: AppState) => number,
   ): void {
-    const knob = createKnob(opts);
+    const knob = createKnob({
+      ...opts,
+      onLongPress: () => openMappingMenu(opts.id, opts.label),
+    });
     knobs.push({ knob, get });
     container.appendChild(knob.el);
   }
@@ -915,6 +978,7 @@ export function buildFxPanel(deps: PanelDeps): Panel {
   el.appendChild(delaySec);
   el.appendChild(chorusSec);
   el.appendChild(glideSec);
+  el.appendChild(mappingMenu);
 
   return {
     el,

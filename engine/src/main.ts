@@ -431,17 +431,62 @@ function applyMappingValue(target: string, value: number): void {
       });
       engine.effects.setEq({ high: (v - 0.5) * 30 });
       break;
+    case "fx.eq.lowfc":
+      store.update((d) => { d.preset.eq.lowFc = 60 + v * 340; });
+      engine.effects.setEq({ lowFc: 60 + v * 340 });
+      break;
+    case "fx.eq.midfc":
+      store.update((d) => { d.preset.eq.midFc = 200 + v * 5800; });
+      engine.effects.setEq({ midFc: 200 + v * 5800 });
+      break;
+    case "fx.eq.highfc":
+      store.update((d) => { d.preset.eq.highFc = 1500 + v * 10500; });
+      engine.effects.setEq({ highFc: 1500 + v * 10500 });
+      break;
     case "fx.comp.threshold":
       store.update((d) => {
         d.preset.comp.threshold = -48 + v * 48;
       });
       engine.effects.setComp({ threshold: -48 + v * 48 });
       break;
+    case "fx.comp.ratio":
+      store.update((d) => { d.preset.comp.ratio = 1 + v * 19; });
+      engine.effects.setComp({ ratio: 1 + v * 19 });
+      break;
+    case "fx.comp.attack":
+      store.update((d) => { d.preset.comp.attack = 0.001 + v * 0.199; });
+      engine.effects.setComp({ attack: 0.001 + v * 0.199 });
+      break;
+    case "fx.comp.release":
+      store.update((d) => { d.preset.comp.release = 0.03 + v * 1.17; });
+      engine.effects.setComp({ release: 0.03 + v * 1.17 });
+      break;
+    case "fx.comp.makeup":
+      store.update((d) => { d.preset.comp.makeup = v * 18; });
+      engine.effects.setComp({ makeup: v * 18 });
+      break;
+    case "fx.reverb.size":
+    case "fx.reverb.decay":
+    case "fx.reverb.damp": {
+      const key = target.split(".").pop() as "size" | "decay" | "damp";
+      const mapped = key === "size" ? 0.05 + v * 0.95 : v;
+      store.update((d) => { d.preset.reverb[key] = mapped; });
+      engine.effects.setReverb({ [key]: mapped });
+      break;
+    }
     case "fx.reverb.mix":
       store.update((d) => {
         d.preset.reverb.mix = v;
       });
       engine.effects.setReverb({ mix: v });
+      break;
+    case "fx.delay.time":
+      store.update((d) => { d.preset.delay.time = 0.02 + v * 1.18; });
+      engine.effects.setDelay({ time: 0.02 + v * 1.18 });
+      break;
+    case "fx.delay.feedback":
+      store.update((d) => { d.preset.delay.feedback = v * 0.92; });
+      engine.effects.setDelay({ feedback: v * 0.92 });
       break;
     case "fx.delay.mix":
       store.update((d) => {
@@ -449,12 +494,42 @@ function applyMappingValue(target: string, value: number): void {
       });
       engine.effects.setDelay({ mix: v });
       break;
+    case "fx.chorus.rate":
+      store.update((d) => { d.preset.chorus.rate = 0.05 + v * 5.95; });
+      engine.effects.setChorus({ rate: 0.05 + v * 5.95 });
+      break;
+    case "fx.chorus.depth":
+      store.update((d) => { d.preset.chorus.depth = v; });
+      engine.effects.setChorus({ depth: v });
+      break;
     case "fx.chorus.mix":
       store.update((d) => {
         d.preset.chorus.mix = v;
       });
       engine.effects.setChorus({ mix: v });
       break;
+    case "fx.chorus.spread":
+      store.update((d) => { d.preset.chorus.spread = v; });
+      engine.effects.setChorus({ spread: v });
+      break;
+    case "fx.creative.drive":
+    case "fx.creative.cutoff":
+    case "fx.creative.resonance":
+    case "fx.creative.phaserRate":
+    case "fx.creative.phaserDepth":
+    case "fx.creative.phaserMix": {
+      type CreativeKey = "drive" | "cutoff" | "resonance" | "phaserRate" | "phaserDepth" | "phaserMix";
+      const key = target.split(".").pop() as CreativeKey;
+      const ranges: Record<CreativeKey, [number, number]> = {
+        drive: [0, 1], cutoff: [120, 18000], resonance: [0, 1],
+        phaserRate: [0.05, 8], phaserDepth: [0, 1], phaserMix: [0, 1],
+      };
+      const [min, max] = ranges[key];
+      const mapped = min + v * (max - min);
+      store.update((d) => { d.preset.creative[key] = mapped; });
+      engine.effects.setCreative({ [key]: mapped });
+      break;
+    }
     case "fx.glide.time":
       store.update((d) => {
         d.preset.glide.time = 0.01 + v * 1.19;
@@ -917,6 +992,15 @@ const panelDeps: PanelDeps = {
     beginLearn(target) {
       store.patchUi({ learnTarget: target, status: `LEARN: ${describeTarget(target)}` });
       bridge.haptic("medium");
+    },
+    removeMappingsForTarget(target) {
+      store.update((d) => {
+        d.preset.midi.mappings = d.preset.midi.mappings.filter((m) => m.target !== target);
+        if (d.ui.learnTarget === target) d.ui.learnTarget = null;
+        d.ui.status = `MAPEAMENTO REMOVIDO: ${describeTarget(target)}`;
+      });
+      schedulePersist();
+      bridge.haptic("light");
     },
     async startNoteDetection() {
       const granted = await bridge.requestMicPermission();

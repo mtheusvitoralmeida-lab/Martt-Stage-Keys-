@@ -20,6 +20,8 @@ export interface KnobOptions {
   format?: (value: number) => string;
   onInput: (value: number) => void;
   onLearn?: (id: string) => void;
+  /** ação contextual do toque longo; quando existe, substitui o Learn direto */
+  onLongPress?: () => void;
   onHaptic?: (kind: "light" | "medium" | "heavy") => void;
   size?: number;
   /** curvas: "lin" (padrão) ou "log" para frequências/tempos */
@@ -181,12 +183,13 @@ export function createKnob(options: KnobOptions): KnobHandle {
       /* ponteiro sintético/sem captura disponível */
     }
     el.classList.add("dragging");
-    if (options.onLearn) {
+    if (options.onLearn || options.onLongPress) {
       longPressTimer = setTimeout(() => {
         longPressTimer = null;
         dragging = false;
         el.classList.remove("dragging");
-        options.onLearn?.(options.id);
+        if (options.onLongPress) options.onLongPress();
+        else options.onLearn?.(options.id);
       }, 650) as unknown as number;
     }
   });

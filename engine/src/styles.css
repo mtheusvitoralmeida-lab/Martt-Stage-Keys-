@@ -1886,6 +1886,29 @@ body.learning .btn {
 .fader-picker-item:hover, .fader-picker-item:focus-visible { border-color: var(--accent); background: #12271a; outline: none; }
 .fader-picker-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--accent); font: 800 10px var(--mono); }
 .fader-picker-meta { color: var(--muted); font: 8px var(--mono); letter-spacing: .05em; }
+.panel-fx { position: relative; }
+.control-context-menu {
+  position: absolute;
+  z-index: 16;
+  top: 10px;
+  right: 10px;
+  display: none;
+  width: min(270px, calc(100% - 20px));
+  gap: 8px;
+  padding: 12px;
+  border: 1px solid var(--accent-dim);
+  border-radius: 10px;
+  background: linear-gradient(145deg, #17291b, #06100a 84%);
+  box-shadow: 0 14px 32px rgba(0,0,0,.62), inset 0 1px 0 rgba(255,255,255,.07);
+}
+.control-context-menu.visible { display: grid; }
+.control-context-menu > .picker-close { position: absolute; top: 7px; right: 7px; }
+.control-context-title { color: var(--display); font: 800 10px var(--mono); letter-spacing: .12em; }
+.control-context-target { max-width: calc(100% - 32px); overflow: hidden; color: var(--text); font: 700 12px var(--mono); text-overflow: ellipsis; white-space: nowrap; }
+.control-context-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+.control-context-actions .btn { min-height: 34px; padding: 6px 8px; font-size: 9px; }
+.context-secondary { border-color: rgba(255,255,255,.18); color: var(--muted); }
+.control-context-menu .btn.danger { color: #ffaaa0; border-color: rgba(255,120,105,.42); }
 .knob { padding: 7px 4px 8px; border: 1px solid transparent; border-radius: 8px; }
 .knob:hover, .knob.dragging { border-color: rgba(124,255,155,.24); background: rgba(124,255,155,.035); }
 .knob-svg { filter: drop-shadow(0 4px 8px rgba(0,0,0,.8)); }
