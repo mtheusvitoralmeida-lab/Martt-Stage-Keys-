@@ -13,6 +13,9 @@
   --muted: #8a9791;
   --clip: #ff5a4d;
   --warn: #ffc24d;
+  --key-white: #e8efe9;
+  --key-black: #10161a;
+  --key-active: #4baf70;
   --sans: "Oswald", "Roboto Condensed", "Arial Narrow", system-ui, -apple-system, sans-serif;
   --mono: ui-monospace, "SF Mono", "Roboto Mono", "DejaVu Sans Mono", monospace;
   --radius: 10px;
@@ -1449,7 +1452,7 @@ body {
 
 .key.white {
   bottom: 0;
-  background: linear-gradient(180deg, #e8efe9 0%, #c9d3cd 88%, #aab5af 100%);
+  background: linear-gradient(180deg, color-mix(in srgb, var(--key-white) 92%, white) 0%, var(--key-white) 88%, color-mix(in srgb, var(--key-white) 72%, black) 100%);
   border: 1px solid #05080a;
   border-top: 0;
   border-radius: 0 0 5px 5px;
@@ -1461,13 +1464,13 @@ body {
 }
 
 .key.white.down {
-  background: linear-gradient(180deg, #4baf70 0%, #24643e 100%);
+  background: linear-gradient(180deg, color-mix(in srgb, var(--key-active) 82%, white) 0%, color-mix(in srgb, var(--key-active) 72%, black) 100%);
   box-shadow: inset 0 0 18px rgba(0, 0, 0, 0.46), 0 0 6px rgba(62, 173, 104, 0.28);
 }
 
 .key.black {
   height: 62%;
-  background: linear-gradient(180deg, #2c3336 0%, #10161a 75%, #05080a 100%);
+  background: linear-gradient(180deg, color-mix(in srgb, var(--key-black) 76%, white) 0%, var(--key-black) 75%, color-mix(in srgb, var(--key-black) 72%, black) 100%);
   border: 1px solid #05080a;
   border-radius: 0 0 4px 4px;
   box-shadow: 0 4px 8px rgba(0, 0, 0, 0.8), inset 0 -3px 5px rgba(255, 255, 255, 0.06);
@@ -1475,7 +1478,7 @@ body {
 }
 
 .key.black.down {
-  background: linear-gradient(180deg, #398f5c 0%, #123c27 100%);
+  background: linear-gradient(180deg, color-mix(in srgb, var(--key-active) 72%, white) 0%, color-mix(in srgb, var(--key-active) 62%, black) 100%);
   box-shadow: 0 4px 8px rgba(0, 0, 0, 0.8), inset 0 -3px 5px rgba(151, 255, 180, 0.12);
 }
 .exposure-toggle {
@@ -2553,6 +2556,11 @@ body.learning .btn {
 .layout-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 7px; }
 .layout-option { min-height: 48px; padding: 8px; border: 1px solid var(--line); border-radius: 8px; background: #0b170e; color: var(--text); font: 800 9px var(--mono); }
 .layout-option:hover, .design-close:hover, .design-close:focus-visible { border-color: var(--accent); color: var(--accent); }
+.key-color-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 7px; }
+.key-color-field { display: grid; gap: 5px; padding: 8px; border: 1px solid var(--line); border-radius: 8px; background: rgba(0,0,0,.18); color: var(--muted); font: 9px var(--mono); }
+.key-color-copy { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.key-color-input { width: 100%; height: 30px; padding: 0; border: 1px solid var(--line); border-radius: 5px; background: var(--panel-3); cursor: pointer; }
+@media (max-width: 560px) { .key-color-grid { grid-template-columns: 1fr; } .key-color-field { grid-template-columns: 1fr 72px; align-items: center; } }
 @media (max-width: 600px) {
   .design-overlay { align-items: end; padding: 8px; }
   .design-modal { max-height: 88vh; padding: 14px; border-radius: 12px 12px 8px 8px; }
@@ -2655,15 +2663,15 @@ body.learning .btn {
 
 /* Teclas com aparência normal em repouso e durante a execução. */
 .key.white.in-left-zone {
-  background: linear-gradient(180deg, #e8efe9 0%, #c9d3cd 88%, #aab5af 100%);
+  background: linear-gradient(180deg, color-mix(in srgb, var(--key-white) 92%, white) 0%, var(--key-white) 88%, color-mix(in srgb, var(--key-white) 72%, black) 100%);
   box-shadow: inset -2px 0 4px rgba(0, 0, 0, 0.25);
 }
 .key.white.down {
-  background: linear-gradient(180deg, #4baf70 0%, #24643e 100%);
+  background: linear-gradient(180deg, color-mix(in srgb, var(--key-active) 82%, white) 0%, color-mix(in srgb, var(--key-active) 72%, black) 100%);
   box-shadow: inset 0 0 18px rgba(0, 0, 0, 0.46), 0 0 6px rgba(62, 173, 104, 0.28);
 }
 .key.black.down {
-  background: linear-gradient(180deg, #398f5c 0%, #123c27 100%);
+  background: linear-gradient(180deg, color-mix(in srgb, var(--key-active) 72%, white) 0%, color-mix(in srgb, var(--key-active) 62%, black) 100%);
   box-shadow: 0 4px 8px rgba(0, 0, 0, 0.8), inset 0 -3px 5px rgba(151, 255, 180, 0.12);
 }
 

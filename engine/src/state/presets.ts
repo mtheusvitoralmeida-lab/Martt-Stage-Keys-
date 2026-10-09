@@ -75,7 +75,7 @@ function part(p: PresetData, id: PartState["id"]): PartState {
 /** Presets de fábrica (demonstram layers, split e efeitos reais). */
 export const FACTORY_PRESETS: PresetData[] = [
   preset("STAGE PIANO", "fac-stage-piano", (p) => {
-    part(p, "PIANO").instrumentId = "factory.grand-piano";
+    part(p, "PIANO").instrumentId = "factory.hymn-piano";
     part(p, "PIANO").volumeDb = -3;
     p.reverb.mix = 0.24;
     p.reverb.size = 0.5;

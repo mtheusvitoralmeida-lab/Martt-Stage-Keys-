@@ -89,6 +89,12 @@ type SceneTheme = "green" | "black" | "blue" | "red" | "white" | "purple" | "amb
 const SCENE_THEMES: SceneTheme[] = ["green", "black", "blue", "red", "white", "purple", "amber", "cyan"];
 let sceneTheme: SceneTheme = "green";
 let sceneThemeButton: HTMLButtonElement | null = null;
+const DEFAULT_KEY_COLORS = { white: "#e8efe9", black: "#10161a", active: "#4baf70" } as const;
+let keyColors = { ...DEFAULT_KEY_COLORS };
+try {
+  const storedColors = JSON.parse(localStorage.getItem("martt.key-colors") ?? "null") as Partial<typeof DEFAULT_KEY_COLORS> | null;
+  if (storedColors) keyColors = { ...keyColors, ...storedColors };
+} catch { /* storage opcional */ }
 let lastSavedPresetId: string | null = null;
 let saveShortcutButton: HTMLButtonElement | null = null;
 let restoreShortcutButton: HTMLButtonElement | null = null;
@@ -103,7 +109,7 @@ try {
 const activeRouting = new Map<number, PartId[]>();
 let presetLoadGeneration = 0;
 const FACTORY_FALLBACKS: Record<PartId, string> = {
-  PIANO: "factory.grand-piano",
+  PIANO: "factory.hymn-piano",
   RHODES: "factory.warm-rhodes",
   STRINGS: "factory.string-ensemble",
   PAD: "factory.warm-pad",
@@ -1242,11 +1248,20 @@ try {
 } catch { /* storage opcional */ }
 function applySceneTheme(): void {
   root.dataset.theme = sceneTheme;
+  root.style.setProperty("--key-white", keyColors.white);
+  root.style.setProperty("--key-black", keyColors.black);
+  root.style.setProperty("--key-active", keyColors.active);
   try {
     localStorage.setItem("martt.scene-theme", sceneTheme);
   } catch {
     /* storage opcional */
   }
+}
+function applyKeyColors(): void {
+  root.style.setProperty("--key-white", keyColors.white);
+  root.style.setProperty("--key-black", keyColors.black);
+  root.style.setProperty("--key-active", keyColors.active);
+  try { localStorage.setItem("martt.key-colors", JSON.stringify(keyColors)); } catch { /* storage opcional */ }
 }
 function cycleSceneTheme(): void {
   const index = SCENE_THEMES.indexOf(sceneTheme);
@@ -1386,6 +1401,38 @@ for (const theme of SCENE_THEMES) {
 }
 themeGrid.querySelectorAll<HTMLElement>(".theme-swatch").forEach((el) => el.classList.toggle("active", el.dataset.theme === sceneTheme));
 designModal.appendChild(themeGrid);
+designModal.appendChild(h("div", "design-label", "CORES DO TECLADO"));
+const keyColorGrid = h("div", "key-color-grid");
+const keyColorFields: { key: keyof typeof DEFAULT_KEY_COLORS; label: string; hint: string }[] = [
+  { key: "white", label: "Teclas brancas", hint: "base" },
+  { key: "black", label: "Teclas pretas", hint: "base" },
+  { key: "active", label: "Nota tocando", hint: "MIDI / toque" },
+];
+for (const field of keyColorFields) {
+  const row = h("label", "key-color-field");
+  row.appendChild(h("span", "key-color-copy", field.label));
+  const input = h("input", "key-color-input") as HTMLInputElement;
+  input.type = "color";
+  input.value = keyColors[field.key];
+  input.title = `${field.label} · ${field.hint}`;
+  input.addEventListener("input", () => {
+    keyColors = { ...keyColors, [field.key]: input.value };
+    applyKeyColors();
+  });
+  row.appendChild(input);
+  keyColorGrid.appendChild(row);
+}
+const keyColorReset = h("button", "btn context-secondary", "RESTAURAR CORES DO TECLADO") as HTMLButtonElement;
+keyColorReset.type = "button";
+keyColorReset.addEventListener("click", () => {
+  keyColors = { ...DEFAULT_KEY_COLORS };
+  keyColorGrid.querySelectorAll<HTMLInputElement>("input[type=color]").forEach((input, index) => {
+    input.value = keyColors[keyColorFields[index].key];
+  });
+  applyKeyColors();
+});
+designModal.appendChild(keyColorGrid);
+designModal.appendChild(keyColorReset);
 designModal.appendChild(h("div", "design-label", "ORGANIZAÇÃO DOS MÓDULOS"));
 const layoutGrid = h("div", "layout-grid");
 const layoutNames: Record<LayoutPreset, string> = { LIVE: "PALCO · LIVE", FX: "FOCO · FX / TIMBRES", STUDIO: "STUDIO · CRIAÇÃO" };

@@ -120,6 +120,16 @@ function renderSoftPiano(sr: number, freq: number, velocity: number): Float32Arr
   return out;
 }
 
+/** Piano principal para hinos: corpo grave cheio, ataque definido e agudo suave. */
+function renderHymnPiano(sr: number, freq: number, velocity: number): Float32Array {
+  const out = renderGrandPiano(sr, freq, velocity * 0.92);
+  biquad(out, sr, "peaking", 165, 0.82, 2.2);
+  biquad(out, sr, "peaking", 2800, 0.9, velocity > 0.72 ? 1.1 : -0.5);
+  biquad(out, sr, "lowpass", freq < 300 ? 6400 : 7600, 0.75);
+  normalize(out, 0.9);
+  return out;
+}
+
 function renderRhodes(sr: number, freq: number, velocity: number, warm: boolean): Float32Array {
   const dur = freq < 300 ? 3.4 : 2.6;
   const n = Math.round(sr * dur);
@@ -323,6 +333,17 @@ function renderSynthBass(sr: number, freq: number, velocity: number): Float32Arr
 /** ------------------------------------------------------------- catálogo */
 
 export const FACTORY_SPECS: FactorySpec[] = [
+  {
+    id: "factory.hymn-piano",
+    name: "Hymn Piano",
+    category: "PIANO",
+    part: "PIANO",
+    render: renderHymnPiano,
+    roots: [36, 48, 60, 72, 84],
+    duration: 4.2,
+    env: { attack: 0.003, hold: 0, decay: 0, sustain: 1, release: 0.42 },
+    gainDb: -2,
+  },
   {
     id: "factory.grand-piano",
     name: "Grand Piano",

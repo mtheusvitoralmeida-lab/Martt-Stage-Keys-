@@ -442,6 +442,10 @@ export class MarttEngine {
     }
 
     const env = ctx.createGain();
+    const rumbleGuard = ctx.createBiquadFilter();
+    rumbleGuard.type = "highpass";
+    rumbleGuard.frequency.value = 24;
+    rumbleGuard.Q.value = 0.7;
     const filter = ctx.createBiquadFilter();
     filter.type = "lowpass";
     filter.frequency.value = Math.max(200, Math.min(20000, zone.filterFc));
@@ -462,7 +466,10 @@ export class MarttEngine {
     const velGain = Math.pow(vel, 1.35);
     gain.gain.value = dbToGain(zone.gainDb) * velGain;
 
-    src.connect(filter);
+    // Limpeza espectral interna: remove DC/subgrave e respeita o filtro
+    // original do SF2 para evitar graves embolados e agudos ásperos.
+    src.connect(rumbleGuard);
+    rumbleGuard.connect(filter);
     filter.connect(env);
     env.connect(panner);
     panner.connect(gain);

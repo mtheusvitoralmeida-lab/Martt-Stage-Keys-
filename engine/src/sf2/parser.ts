@@ -7,6 +7,7 @@
  */
 
 import type { InstrumentDef, PcmBuffer, SampleZone, SoundCategory } from "../types";
+import { biquad } from "../dsp/core";
 
 export interface Sf2Gen {
   oper: number;
@@ -362,13 +363,22 @@ export function sampleToPcmBuffer(
     sum += value;
     peak = Math.max(peak, Math.abs(value));
   }
-  // Remove DC e nivela amostras muito baixas sem esmagar a dinâmica original.
+  // Remove DC, ruído subsônico e ultrassom antes de entregar a amostra ao
+  // motor. O detector/filtro é interno: não aparece como controle na UI.
   const dc = sum / len;
-  const gain = peak > 1e-5 ? Math.min(1.8, 0.84 / peak) : 1;
+  const sr = sh.sampleRate || doc.sampleRate || 44100;
   for (let i = 0; i < len; i++) {
-    mono[i] = Math.max(-0.98, Math.min(0.98, (mono[i] - dc) * gain));
+    mono[i] = mono[i] - dc;
   }
-  return { sampleRate: sh.sampleRate || doc.sampleRate, length: len, channels: [mono] };
+  if (sr > 2000 && len > 16) {
+    biquad(mono, sr, "highpass", 24, 0.7);
+    biquad(mono, sr, "lowpass", Math.min(18500, sr * 0.45), 0.72);
+  }
+  let cleanPeak = 0;
+  for (let i = 0; i < len; i++) cleanPeak = Math.max(cleanPeak, Math.abs(mono[i]));
+  const gain = cleanPeak > 1e-5 ? Math.min(1.35, 0.84 / cleanPeak) : 1;
+  for (let i = 0; i < len; i++) mono[i] = Math.max(-0.96, Math.min(0.96, mono[i] * gain));
+  return { sampleRate: sr, length: len, channels: [mono] };
 }
 
 export function validateSf2Document(doc: Sf2Document): void {
@@ -486,9 +496,9 @@ export function buildPresetInstrument(
 
       const fcCents = (genValue(iGens, GEN.INITIAL_FILTER_FC) ?? 13500) +
         (genValue(pGens, GEN.INITIAL_FILTER_FC) ?? 0);
-      const filterFc = fcCents === null ? 20000 : absCentsToHz(fcCents);
-      const filterQ = centibelsToGain(((genValue(iGens, GEN.INITIAL_FILTER_Q) ?? 0) +
-        (genValue(pGens, GEN.INITIAL_FILTER_Q) ?? 0)) / 10);
+      const filterFc = Math.max(180, Math.min(18000, fcCents === null ? 18000 : absCentsToHz(fcCents)));
+      const filterQ = Math.min(8, centibelsToGain(((genValue(iGens, GEN.INITIAL_FILTER_Q) ?? 0) +
+        (genValue(pGens, GEN.INITIAL_FILTER_Q) ?? 0)) / 10));
 
       zones.push({
         keyLow,
