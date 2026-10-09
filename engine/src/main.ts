@@ -101,6 +101,17 @@ try {
 
 /** notas ativas por parte (para note-off correto em layers/split) */
 const activeRouting = new Map<number, PartId[]>();
+let presetLoadGeneration = 0;
+const FACTORY_FALLBACKS: Record<PartId, string> = {
+  PIANO: "factory.grand-piano",
+  RHODES: "factory.warm-rhodes",
+  STRINGS: "factory.string-ensemble",
+  PAD: "factory.warm-pad",
+  SYNTH: "factory.analog-synth",
+  LEAD: "factory.glide-lead",
+  BELL: "factory.digital-bell",
+  BASS: "factory.synth-bass",
+};
 
 const noteDetector = new NoteDetector((state) => {
   store.patchUi({
@@ -176,6 +187,7 @@ function schedulePersist(): void {
 
 /** Aplica todo o estado de um preset ao motor de áudio. */
 async function applyPresetToEngine(preset: PresetData, loadInstruments = true): Promise<void> {
+  const generation = ++presetLoadGeneration;
   const state = store.get();
   let masterVolume = state.master.volumeDb;
   let masterFx = state.master.fxDb;
@@ -214,10 +226,29 @@ async function applyPresetToEngine(preset: PresetData, loadInstruments = true): 
       continue;
     }
     busy(`CARREGANDO ${part.id}…`);
-    const inst = await library.ensure(part.instrumentId, (msg) => busy(msg));
+    const requestedId = part.instrumentId;
+    let inst = await library.ensure(requestedId, (msg) => busy(msg));
+    // Um preset salvo pode apontar para um SF2 que foi removido do dispositivo.
+    // Nesse caso, mantém a parte tocável com um factory equivalente em vez de
+    // deixar o cartão com nome ativo e o motor silencioso.
+    if (!inst) {
+      const fallbackId = FACTORY_FALLBACKS[part.id];
+      if (fallbackId !== requestedId) {
+        inst = await library.ensure(fallbackId, (msg) => busy(msg));
+        if (inst && store.get().preset.id === preset.id) {
+          store.update((draft) => {
+            const current = draft.preset.parts.find((item) => item.id === part.id);
+            if (current) current.instrumentId = fallbackId;
+          });
+        }
+      }
+    }
+    // Não permita que uma troca posterior de preset seja sobrescrita por uma
+    // renderização antiga que terminou depois.
+    if (generation !== presetLoadGeneration) return;
     engine.setPartInstrument(part.id, inst);
   }
-  busy(null);
+  if (generation === presetLoadGeneration) busy(null);
 }
 
 /** Roteia uma nota para as partes que devem tocá-la (layers/split). */
@@ -562,10 +593,12 @@ function applyMappingValue(target: string, value: number): void {
 /** --------------------------------------------------------- ações da UI */
 
 async function assignInstrumentToPart(part: PartId, itemId: string): Promise<void> {
+  const generation = ++presetLoadGeneration;
   const item = library.get(itemId);
   if (!item) return;
   busy(`CARREGANDO ${item.name}…`);
   const inst = await library.ensure(itemId, (msg) => busy(msg));
+  if (generation !== presetLoadGeneration) return;
   if (!inst) {
     busy(null);
     toast("FALHA AO CARREGAR SOM");
@@ -1716,14 +1749,9 @@ async function bootEngine(): Promise<void> {
   if (initialTone) store.patchUi({ activePart: initialTone.id });
   await applyPresetToEngine(initial, true);
 
-  // Deixa todos os timbres incluídos prontos para troca instantânea entre
-  // presets, sem exigir uma primeira seleção manual na aba SOUND.
-  void Promise.all(
-    library
-      .list()
-      .filter((item) => item.source === "factory")
-      .map((item) => library.ensure(item.id)),
-  ).catch((err) => console.warn("[martt] pré-carga dos timbres factory falhou", err));
+  // Não renderiza todos os timbres em paralelo no boot: isso monopoliza a
+  // thread principal e causa travamentos/estalos. O preset ativo já foi
+  // carregado acima; os demais são renderizados sob demanda com cache.
 
   keyboard.setSplitPoint(store.get().preset.splitPoint);
   keyboard.setRange(store.get().ui.keyboardBase, whiteKeys());
