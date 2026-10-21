@@ -28,7 +28,7 @@ const schemeFromBundleId = `manus${timestamp}`;
 
 const env = {
   // App branding - update these values directly (do not use env vars)
-  appName: "Martt Keys",
+  appName: "Martt Stage Keys",
   appSlug: "marttkeys",
   // S3 URL of the app logo - set this to the URL returned by generate_image when creating custom logo
   // Leave empty to use the default icon from assets/images/icon.png
@@ -63,8 +63,9 @@ const publicRuntime = {
 const config: ExpoConfig = {
   name: env.appName,
   slug: env.appSlug,
+  owner: "martt-stage-keys",
   version: "1.0.0",
-  extra: publicRuntime,
+  extra: { ...publicRuntime, eas: { projectId: "4844e539-da4e-4256-bf0b-432c7ca1db46" } },
   // workstation de palco prioriza o uso horizontal para mixer, efeitos e teclado
   orientation: "landscape",
   icon: "./assets/images/icon.png",
@@ -77,7 +78,7 @@ const config: ExpoConfig = {
     "infoPlist": {
       "ITSAppUsesNonExemptEncryption": false,
       "NSMicrophoneUsageDescription":
-        "O MARTT KEYS usa o microfone apenas para a detecção de nota por áudio (AUDIO NOTE DETECTION). Nenhum áudio é gravado ou enviado.",
+        "O MARTT STAGE KEYS usa o microfone apenas para a detecção de nota por áudio (AUDIO NOTE DETECTION). Nenhum áudio é gravado ou enviado.",
       "UIRequiresFullScreen": false
     }
   },

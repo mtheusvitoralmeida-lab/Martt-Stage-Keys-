@@ -19,6 +19,8 @@ async function startServer() {
 
   app.use(express.json({ limit: "50mb" }));
   app.use(express.urlencoded({ limit: "50mb", extended: true }));
+  // Recursos web instaláveis; não participam do bundle nem do caminho Android.
+  app.use(express.static(path.resolve(process.cwd(), "public"), { index: false }));
 
   // A workstation web é um bundle autocontido. Servi-lo na raiz torna o
   // endereço publicado utilizável em desktop e celular, além do Expo Preview.

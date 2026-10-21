@@ -1,0 +1,28 @@
+{
+  "name": "Martt Stage Keys",
+  "short_name": "Martt Stage Keys",
+  "description": "Workstation profissional de áudio, MIDI, teclado e Station Pads.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "landscape",
+  "background_color": "#07090A",
+  "theme_color": "#102417",
+  "lang": "pt-BR",
+  "categories": ["music", "productivity"],
+  "prefer_related_applications": false,
+  "icons": [
+    {
+      "src": "/pwa/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "/pwa/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}

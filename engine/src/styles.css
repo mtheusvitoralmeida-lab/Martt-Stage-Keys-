@@ -1,4 +1,4 @@
-/* MARTT KEYS — tema escuro preto/grafite com detalhes verde-claro */
+/* MARTT STAGE KEYS — tema escuro preto/grafite com detalhes verde-claro */
 
 :root {
   --bg: #07090a;
@@ -1508,6 +1508,22 @@ body {
 .keyboard-footer.controls-exposed .controller-slider {
   min-height: 112px;
 }
+.keyboard-footer.controls-exposed .controller-dock {
+  flex-basis: 190px;
+  gap: 12px;
+  padding: 8px 10px;
+}
+.keyboard-footer.controls-exposed .performance-controller {
+  min-width: 76px;
+  gap: 7px;
+}
+.keyboard-footer.controls-exposed .controller-slider {
+  width: 58px;
+  min-height: 170px;
+}
+.keyboard-footer.controls-exposed .controller-readout { min-width: 54px; font-size: 12px; }
+.keyboard-footer.controls-exposed .controller-label { font-size: 10px; }
+.keyboard-footer.controls-exposed .mod-spring { min-height: 27px; padding: 4px 7px; font-size: 8px; }
 @media (orientation: landscape) and (max-width: 760px) {
   .keyboard-footer.controls-exposed {
     height: clamp(185px, 58vh, 285px);
@@ -1833,7 +1849,7 @@ body.learning .btn {
   }
 }
 
-/* MARTT KEYS — acabamento premium inspirado em racks e workstations de palco */
+/* MARTT STAGE KEYS — acabamento premium inspirado em racks e workstations de palco */
 
 .panel.visible { animation: panel-enter 140ms ease-out both; }
 @keyframes panel-enter { from { opacity: .7; transform: translateY(3px); } to { opacity: 1; transform: translateY(0); } }
@@ -2721,4 +2737,88 @@ body.learning .btn {
   padding: 3px 5px;
   font-size: 7px;
   letter-spacing: .05em;
+}
+
+/* -------------------------------------------------------------- STATION PADS */
+.panel-station-pads { min-height: 0; overflow: auto; }
+.station-pads-body { display: flex; flex-direction: column; gap: 10px; max-width: 1500px; margin: 0 auto; width: 100%; }
+.station-pads-head { display: flex; justify-content: space-between; align-items: center; padding: 12px 14px; border: 1px solid #31583c; border-radius: 10px; background: linear-gradient(135deg, #101c14, #08100b); box-shadow: inset 0 1px 0 rgba(255,255,255,.03), 0 8px 22px rgba(0,0,0,.22); }
+.stage-kicker, .stage-section-title { color: #7cff9b; letter-spacing: .14em; font-size: 10px; font-weight: 800; }
+.stage-heading { margin: 3px 0 2px; color: #f0fff3; font-size: clamp(20px, 3vw, 30px); letter-spacing: .05em; }
+.stage-subtitle { margin: 0; color: #8da795; font-size: 11px; }
+.stage-back { min-height: 30px; }
+.stage-transport { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 8px; border: 1px solid #294832; border-radius: 8px; background: #0b160f; }
+.stage-transport .btn { min-width: 38px; padding: 7px 9px; }
+.stage-bpm { display: flex; align-items: center; gap: 6px; margin-right: auto; }
+.stage-bpm-input { width: 62px; padding: 6px; border: 1px solid #3f704d; border-radius: 5px; background: #08110b; color: #d8ffe1; font: 800 16px var(--mono); text-align: center; }
+.stage-select { min-height: 30px; padding: 4px 8px; border: 1px solid #396847; border-radius: 5px; background: #0a160e; color: #c6f8d0; font: 700 10px var(--sans); }
+.stage-modes { display: flex; gap: 6px; }
+.stage-modes .btn { flex: 1; min-height: 36px; letter-spacing: .08em; }
+.stage-btn.on, .stage-pad-card.active .stage-pad-trigger { border-color: #7cff9b; color: #07100a; background: #67d886; box-shadow: 0 0 14px rgba(100,220,130,.22); }
+.station-pads-columns { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 10px; }
+.stage-column, .stage-fx-strip { min-width: 0; padding: 10px; border: 1px solid #294832; border-radius: 9px; background: linear-gradient(180deg, #111b14, #09100b); }
+.stage-section-title { margin-bottom: 9px; }
+.stage-pad-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 7px; }
+.stage-pad-card { min-width: 0; padding: 7px; border: 1px solid #263e2d; border-radius: 7px; background: rgba(5,12,8,.58); }
+.stage-pad-trigger { width: 100%; min-height: 38px; padding: 6px 4px; font-size: 10px; white-space: normal; }
+.stage-label { color: #78917e; font-size: 9px; font-weight: 800; letter-spacing: .06em; }
+.stage-control-label { display: flex; flex-wrap: wrap; align-items: center; gap: 3px; margin-top: 6px; }
+.stage-value { margin-left: auto; color: #b9ebc5; font: 700 9px var(--mono); }
+.stage-range { width: 100%; height: 14px; accent-color: #64d882; cursor: pointer; }
+.stage-transpose { display: flex; align-items: center; gap: 4px; margin-top: 3px; }
+.stage-transpose .stage-label { margin-right: auto; }
+.stage-mini { min-width: 24px !important; min-height: 23px !important; padding: 2px !important; }
+.stage-drum-tools { display: flex; justify-content: flex-end; margin-top: -5px; margin-bottom: 8px; }
+.stage-drum-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.drum-trigger { min-height: 48px; background: linear-gradient(180deg, #1b2b20, #0c170f); }
+.stage-fx-strip { padding-bottom: 12px; }
+.stage-fx-grid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; }
+.stage-fx-control { min-width: 0; padding: 7px; border-radius: 6px; background: #0a160e; border: 1px solid #294832; }
+@media (max-width: 900px) { .station-pads-columns { grid-template-columns: 1fr; } .stage-pad-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+@media (max-width: 560px) { .station-pads-head { padding: 9px; } .station-pads-body { gap: 7px; } .stage-transport { gap: 4px; } .stage-bpm { width: 100%; margin-right: 0; } .stage-transport .btn { flex: 1; } .stage-pad-grid, .stage-drum-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } .stage-fx-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } .stage-fx-control:last-child { grid-column: span 2; } }
+
+/* ----------------------------------------------------------- STATION PADS BRAND */
+.stage-pads-title { display: flex; align-items: center; gap: 11px; min-width: 0; }
+.station-pads-logo { width: 64px; height: 64px; object-fit: contain; flex: 0 0 64px; filter: drop-shadow(0 0 11px rgba(124,255,155,.28)); }
+.station-pads-copy { min-width: 0; }
+.stage-pads-head .stage-heading { text-shadow: 0 0 16px rgba(124,255,155,.22); }
+@media (max-width: 560px) { .station-pads-logo { width: 50px; height: 50px; flex-basis: 50px; } .stage-pads-title { gap: 7px; } .stage-pads-head .stage-heading { font-size: 21px; } }
+
+/* Controles avançados da Station Pads */
+.drum-source-name { color: var(--display); font-size: 9px; letter-spacing: .06em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; opacity: .84; margin: 2px 0 4px; }
+.stage-import-audio { width: 100%; margin-top: 5px; font-size: 9px; min-height: 28px; border-color: rgba(124,255,155,.42); }
+.drum-card .stage-control-label { margin-top: 3px; }
+@media (max-width: 560px) { .stage-import-audio { font-size: 8px; } .drum-source-name { max-width: 130px; } }
+
+/* Atalho de palco: Station Pads / teclado */
+.station-quick { min-height: 27px; padding: 0 10px; border: 1px solid rgba(124,255,155,.5); border-radius: 5px; color: var(--accent); background: linear-gradient(180deg, #17271b, #0b130d); font: 700 10px var(--mono); letter-spacing: .1em; cursor: pointer; box-shadow: inset 0 1px 0 rgba(255,255,255,.06); }
+.station-quick:hover, .station-quick.on { color: #06130a; background: var(--accent); border-color: var(--accent); box-shadow: 0 0 14px rgba(124,255,155,.3); }
+@media (max-width: 720px) { .station-quick { padding: 0 7px; font-size: 9px; } }
+@media (max-width: 560px) { .station-quick { font-size: 0; width: 34px; padding: 0; } .station-quick::before { content: "▦"; font-size: 16px; } }
+
+/* Stage Lab / Station Pads — módulos e sets rápidos de palco */
+.stage-module-switcher, .stage-quick-sets { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin: 0 0 8px; padding: 7px 8px; border: 1px solid rgba(124,255,155,.2); border-radius: 8px; background: rgba(7,17,10,.72); }
+.stage-module-caption { margin-right: 5px; color: var(--display); font: 800 9px var(--mono); letter-spacing: .14em; }
+.stage-module-switcher .stage-btn, .stage-quick-sets .stage-btn { min-height: 30px; padding: 5px 9px; font-size: 9px; }
+.stage-quick-sets { border-color: rgba(255,204,102,.2); }
+.stage-slot-filled { border-color: rgba(124,255,155,.46); color: var(--accent); }
+.stage-slot-empty { border-style: dashed; color: var(--muted); }
+.stage-bank-bar { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin: 0 0 8px; padding: 7px 8px; border: 1px solid rgba(57,255,20,.22); border-radius: 8px; background: rgba(4,14,7,.78); }
+.stage-bank-bar .stage-btn { min-height: 34px; padding: 6px 11px; font-size: 9px; }
+.stage-column.is-hidden, .stage-fx-strip.is-hidden { display: none; }
+.stage-pad-trigger { min-height: 48px; touch-action: manipulation; }
+.stage-fx-control { min-height: 58px; touch-action: manipulation; }
+@media (orientation: landscape) and (min-width: 760px) {
+  .panel-stage-pads .stage-pads-body { max-width: 1500px; margin: 0 auto; }
+  .panel-stage-pads .stage-pads-columns { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: start; }
+  .panel-stage-pads .stage-pad-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .panel-stage-pads .stage-drum-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
+@media (max-width: 620px) {
+  .stage-module-switcher, .stage-quick-sets { gap: 4px; padding: 6px; }
+  .stage-module-caption { flex-basis: 100%; }
+  .stage-bank-bar .stage-module-caption { flex-basis: 100%; }
+  .stage-bank-bar .stage-btn { flex: 1 1 calc(33% - 4px); min-width: 80px; }
+  .stage-module-switcher .stage-btn, .stage-quick-sets .stage-btn { flex: 1 1 calc(25% - 4px); min-width: 70px; }
+  .panel-stage-pads .stage-pad-trigger { min-height: 52px; }
 }

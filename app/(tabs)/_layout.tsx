@@ -13,7 +13,7 @@ export default function TabLayout() {
         tabBarStyle: { display: "none" },
       }}
     >
-      <Tabs.Screen name="index" options={{ title: "MARTT KEYS" }} />
+      <Tabs.Screen name="index" options={{ title: "MARTT STAGE KEYS" }} />
     </Tabs>
   );
 }

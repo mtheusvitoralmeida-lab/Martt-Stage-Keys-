@@ -81,6 +81,8 @@ export function createFader(options: FaderOptions): FaderHandle {
   let pointerId = -1;
   let startY = 0;
   let startDb = 0;
+  let moved = false;
+  let onCap = false;
   let longPressTimer: number | null = null;
   let lastTapAt = 0;
   let fine = false;
@@ -115,7 +117,7 @@ export function createFader(options: FaderOptions): FaderHandle {
   track.addEventListener("pointerdown", (ev: PointerEvent) => {
     ev.preventDefault();
     const capRect = cap.getBoundingClientRect();
-    const onCap = ev.clientY >= capRect.top - 14 && ev.clientY <= capRect.bottom + 14;
+    onCap = ev.clientY >= capRect.top - 14 && ev.clientY <= capRect.bottom + 14;
     const now = Date.now();
     if (now - lastTapAt < 300) {
       apply(0, true);
@@ -124,9 +126,8 @@ export function createFader(options: FaderOptions): FaderHandle {
     }
     lastTapAt = now;
 
-    if (!onCap) apply(fromClientY(ev.clientY));
-
     dragging = true;
+    moved = false;
     pointerId = ev.pointerId;
     startY = ev.clientY;
     startDb = db;
@@ -151,17 +152,20 @@ export function createFader(options: FaderOptions): FaderHandle {
 
   track.addEventListener("pointermove", (ev: PointerEvent) => {
     if (!dragging || ev.pointerId !== pointerId) return;
-    if (longPressTimer !== null) {
+    if (Math.abs(ev.clientY - startY) > 7) moved = true;
+    if (moved && longPressTimer !== null) {
       clearTimeout(longPressTimer);
       longPressTimer = null;
     }
+    if (!moved) return;
     const factor = (fine || ev.shiftKey ? 0.22 : 0.72) * (66 / trackHeight()) * 4.2;
     const delta = (startY - ev.clientY) * factor;
-    apply(startDb + delta);
+    apply(onCap ? startDb + delta : fromClientY(ev.clientY));
   });
 
   const endDrag = (ev: PointerEvent): void => {
     if (ev.pointerId !== pointerId) return;
+    const shortTap = !moved && longPressTimer !== null;
     if (longPressTimer !== null) {
       clearTimeout(longPressTimer);
       longPressTimer = null;
@@ -174,6 +178,7 @@ export function createFader(options: FaderOptions): FaderHandle {
     } catch {
       /* ignore */
     }
+    if (shortTap && !onCap) apply(fromClientY(ev.clientY));
   };
   track.addEventListener("pointerup", endDrag);
   track.addEventListener("pointercancel", endDrag);

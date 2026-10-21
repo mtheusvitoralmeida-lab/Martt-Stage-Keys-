@@ -52,7 +52,11 @@ const html = `<!DOCTYPE html>
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
 <meta name="color-scheme" content="dark" />
 <meta name="theme-color" content="#07090a" />
-<title>MARTT KEYS</title>
+<link rel="manifest" href="/manifest.webmanifest" />
+<meta name="application-name" content="Martt Stage Keys" />
+<meta name="apple-mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-title" content="Martt Stage Keys" />
+<title>MARTT STAGE KEYS</title>
 <style>
 ${css}
 </style>

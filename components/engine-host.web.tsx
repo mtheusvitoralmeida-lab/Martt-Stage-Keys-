@@ -31,7 +31,7 @@ export function EngineHost() {
     let frame = host.querySelector("iframe");
     if (!frame) {
       frame = document.createElement("iframe");
-      frame.title = "MARTT KEYS";
+      frame.title = "MARTT STAGE KEYS";
       frame.setAttribute("allow", "microphone; autoplay; midi; fullscreen");
       frame.setAttribute("srcdoc", ENGINE_HTML);
       Object.assign(frame.style, FRAME_STYLE);
@@ -46,7 +46,7 @@ export function EngineHost() {
       <div ref={holder} style={{ width: "100%", height: "100%" }} />
       {booting ? (
         <View style={styles.splash} pointerEvents="none">
-          <Text style={styles.splashTitle}>MARTT KEYS</Text>
+          <Text style={styles.splashTitle}>MARTT STAGE KEYS</Text>
           <Text style={styles.splashSub}>iniciando engine…</Text>
         </View>
       ) : null}

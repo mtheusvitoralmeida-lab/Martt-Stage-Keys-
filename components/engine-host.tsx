@@ -112,7 +112,7 @@ export function EngineHost() {
       <EngineWebView webRef={webRef} onMessage={onMessage} onReady={ready} />
       {booting ? (
         <View style={styles.splash} pointerEvents="none">
-          <Text style={styles.splashTitle}>MARTT KEYS</Text>
+          <Text style={styles.splashTitle}>MARTT STAGE KEYS</Text>
           <ActivityIndicator color="#7CFF9B" />
         </View>
       ) : null}

@@ -273,6 +273,42 @@ export interface MasterState {
   fxDb: number;
 }
 
+export type ContinuousPadId = "ambient" | "worship" | "warm" | "strings" | "choir" | "shimmer" | "cinematic";
+export type DrumPadId = "kick" | "snare" | "clap" | "hat" | "cymbal" | "tom" | "shaker" | "perc";
+export type PadMode = "CONTINUOUS" | "DRUMS";
+export type StationPadBank = "AMBIENT" | "WORSHIP" | "CINEMATIC" | "WARM" | "SYNTH";
+
+export interface StagePadsState {
+  mode: PadMode;
+  bank: StationPadBank;
+  /** Módulos visíveis no modo de performance, para limpar a tela durante o show. */
+  modules: {
+    continuous: boolean;
+    drums: boolean;
+    clock: boolean;
+    fx: boolean;
+  };
+  /** Presets de acesso imediato atribuídos aos slots do palco. */
+  quickSlots: Array<string | null>;
+  continuousOn: Record<ContinuousPadId, boolean>;
+  continuousVolume: Record<ContinuousPadId, number>;
+  continuousTranspose: Record<ContinuousPadId, number>;
+  drumVolume: Record<DrumPadId, number>;
+  drumPitch: Record<DrumPadId, number>;
+  drumTone: Record<DrumPadId, number>;
+  drumSampleName: Record<DrumPadId, string>;
+  kit: "GOSPEL" | "WORSHIP" | "POP" | "ELECTRONIC";
+  bpm: number;
+  metronome: boolean;
+  loop: boolean;
+  loopPattern: "GOSPEL" | "WORSHIP" | "POP" | "ELECTRONIC";
+  padReverb: number;
+  padDelay: number;
+  padChorus: number;
+  padFilter: number;
+  padComp: number;
+}
+
 export interface LibraryEntry {
   instrument: InstrumentDef;
   favorite: boolean;

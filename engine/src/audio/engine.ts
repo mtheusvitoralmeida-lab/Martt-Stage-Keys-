@@ -1,5 +1,5 @@
 /**
- * Motor de áudio do MARTT KEYS.
+ * Motor de áudio do MARTT STAGE KEYS.
  *
  * Barramento: 8 partes multitimbral (PIANO..BASS) -> mix -> EQ -> compressor
  * -> (dry + send para FX: chorus -> delay -> reverb) -> FX RETURN -> limiter
@@ -75,6 +75,8 @@ export class MarttEngine {
   private fxReturn: GainNode;
   private sumBus: GainNode;
   private masterGain: GainNode;
+  /** Entrada para módulos auxiliares, como o Station Pads. */
+  readonly auxInput: GainNode;
   private masterAnalyser: AnalyserNode;
   private meterNode: AudioWorkletNode | null = null;
   private autoResumeArmed = false;
@@ -104,6 +106,7 @@ export class MarttEngine {
     this.fxReturn = ctx.createGain();
     this.sumBus = ctx.createGain();
     this.masterGain = ctx.createGain();
+    this.auxInput = ctx.createGain();
     this.masterAnalyser = ctx.createAnalyser();
     this.masterAnalyser.fftSize = 2048;
 
@@ -156,6 +159,7 @@ export class MarttEngine {
     this.effects.output.connect(this.fxSend);
     this.fxSend.connect(this.fxReturn);
     this.fxReturn.connect(this.sumBus);
+    this.auxInput.connect(this.sumBus);
     this.sumBus.connect(this.masterGain);
     this.masterGain.connect(this.masterAnalyser);
     this.masterAnalyser.connect(ctx.destination);

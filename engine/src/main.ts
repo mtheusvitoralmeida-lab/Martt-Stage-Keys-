@@ -1,11 +1,12 @@
 /**
- * MARTT KEYS — entrada do motor/UI.
+ * MARTT STAGE KEYS — entrada do motor/UI.
  * Liga motor de áudio, biblioteca (Factory + SF2), presets, MIDI, teclado
  * virtual, detecção de nota por áudio e a ponte com o shell nativo.
  */
 
 import { HostBridge } from "./bridge";
 import { MarttEngine } from "./audio/engine";
+import { StagePadsEngine } from "./audio/stage-pads";
 import { identifyChord } from "./audio/chords";
 import { NoteDetector } from "./audio/note-detect";
 import {
@@ -30,7 +31,7 @@ import {
   restorePresetsMirror,
   saveUserPreset,
 } from "./state/presets";
-import { Store, type TabId } from "./state/store";
+import { DEFAULT_STAGE_PADS, Store, type TabId } from "./state/store";
 import {
   describeTarget,
   midiToName,
@@ -39,6 +40,8 @@ import {
   type MidiMapping,
   type PartId,
   type PresetData,
+  type StagePadsState,
+  type StationPadBank,
   type ZoneMode,
 } from "./types";
 import { base64ToArrayBuffer, clamp, h } from "./ui/dom";
@@ -59,11 +62,33 @@ import {
   buildZonesPanel,
   type LibPanelDeps,
 } from "./ui/panels-lib";
+import { buildStagePadsPanel, type StagePadsPanelDeps } from "./ui/panel-stage-pads";
 
 const bridge = new HostBridge();
 const engine = new MarttEngine();
+const stagePads = new StagePadsEngine(engine.ctx, engine.auxInput);
 const library = new Library();
+function loadStagePads(): Partial<StagePadsState> | undefined {
+  try { return JSON.parse(localStorage.getItem("martt.stage-pads.v1") ?? "null") as Partial<StagePadsState> | undefined; } catch { return undefined; }
+}
 const store = new Store();
+const storedStagePads = loadStagePads();
+if (storedStagePads) {
+  store.update((d) => {
+    d.pads = {
+      ...d.pads, ...storedStagePads,
+      modules: { ...d.pads.modules, ...(storedStagePads.modules ?? {}) },
+      quickSlots: [...d.pads.quickSlots, ...(storedStagePads.quickSlots ?? [])].slice(0, 4),
+      continuousOn: { ...d.pads.continuousOn, ...(storedStagePads.continuousOn ?? {}) },
+      continuousVolume: { ...d.pads.continuousVolume, ...(storedStagePads.continuousVolume ?? {}) },
+      continuousTranspose: { ...d.pads.continuousTranspose, ...(storedStagePads.continuousTranspose ?? {}) },
+      drumVolume: { ...d.pads.drumVolume, ...(storedStagePads.drumVolume ?? {}) },
+      drumPitch: { ...d.pads.drumPitch, ...(storedStagePads.drumPitch ?? {}) },
+      drumTone: { ...d.pads.drumTone, ...(storedStagePads.drumTone ?? {}) },
+      drumSampleName: { ...d.pads.drumSampleName, ...(storedStagePads.drumSampleName ?? {}) },
+    };
+  });
+}
 
 const midiLog: MidiMonitorEntry[] = [];
 const activeNotes = new Set<number>();
@@ -89,6 +114,7 @@ type SceneTheme = "green" | "black" | "blue" | "red" | "white" | "purple" | "amb
 const SCENE_THEMES: SceneTheme[] = ["green", "black", "blue", "red", "white", "purple", "amber", "cyan"];
 let sceneTheme: SceneTheme = "green";
 let sceneThemeButton: HTMLButtonElement | null = null;
+let stationShortcutButton: HTMLButtonElement | null = null;
 const DEFAULT_KEY_COLORS = { white: "#e8efe9", black: "#10161a", active: "#4baf70" } as const;
 let keyColors = { ...DEFAULT_KEY_COLORS };
 try {
@@ -173,6 +199,7 @@ function persistCurrent(): void {
   try {
     const p = currentPreset();
     localStorage.setItem("martt.current.v1", JSON.stringify(p));
+    localStorage.setItem("martt.stage-pads.v1", JSON.stringify(store.get().pads));
   } catch {
     /* quota */
   }
@@ -466,6 +493,32 @@ function applyMappingValue(target: string, value: number): void {
     }
     return;
   }
+  if (target.startsWith("pads.") || target.startsWith("drums.")) {
+    const [, id, fxKey] = target.split(".");
+    const continuousIds = ["ambient", "worship", "warm", "strings", "choir", "shimmer", "cinematic"] as const;
+    const drumIds = ["kick", "snare", "clap", "hat", "cymbal", "tom", "shaker", "perc"] as const;
+    if (continuousIds.includes(id as typeof continuousIds[number])) {
+      const pad = id as typeof continuousIds[number];
+      const next = v;
+      const s = store.get().pads;
+      stagePads.setContinuousVolume(pad, next);
+      stagePads.setContinuous(pad, s.continuousOn[pad], next, s.continuousTranspose[pad]);
+      store.update((d) => { d.pads.continuousVolume[pad] = next; });
+    } else if (drumIds.includes(id as typeof drumIds[number])) {
+      const pad = id as typeof drumIds[number];
+      stagePads.setDrumVolume(pad, v);
+      store.update((d) => { d.pads.drumVolume[pad] = v; });
+    } else if (target.startsWith("pads.fx.")) {
+      const key = fxKey as "padReverb" | "padDelay" | "padChorus" | "padFilter" | "padComp";
+      if (["padReverb", "padDelay", "padChorus", "padFilter", "padComp"].includes(key)) {
+        const next = { ...store.get().pads, [key]: v };
+        stagePads.setEffects({ reverb: next.padReverb, delay: next.padDelay, chorus: next.padChorus, filter: next.padFilter, comp: next.padComp });
+        store.update((d) => { d.pads[key] = v; });
+      }
+    }
+    schedulePersist();
+    return;
+  }
   switch (target) {
     case "fx.eq.low":
       store.update((d) => {
@@ -639,6 +692,8 @@ function loadPreset(id: string): void {
 function resetToDefaults(): void {
   // O primeiro Factory Set é a referência sonora limpa do instrumento.
   engine.panic();
+  stagePads.stop();
+  stagePads.stopAllContinuous();
   sceneTheme = "green";
   applySceneTheme();
   if (sceneThemeButton) {
@@ -663,6 +718,7 @@ function resetToDefaults(): void {
   const factory = JSON.parse(JSON.stringify(FACTORY_PRESETS[0])) as PresetData;
   store.update((draft) => {
     draft.preset = factory;
+    draft.pads = JSON.parse(JSON.stringify(DEFAULT_STAGE_PADS)) as typeof draft.pads;
     draft.master.volumeDb = 0;
     draft.master.fxDb = -3;
     draft.ui.keyboardBase = 48;
@@ -679,6 +735,16 @@ function resetToDefaults(): void {
       level: 0,
     };
   });
+  stagePads.setBpm(DEFAULT_STAGE_PADS.bpm);
+  stagePads.setMetronome(false);
+  stagePads.setLoop(false, DEFAULT_STAGE_PADS.loopPattern);
+  stagePads.setKit(DEFAULT_STAGE_PADS.kit);
+  stagePads.setEffects({ reverb: DEFAULT_STAGE_PADS.padReverb, delay: DEFAULT_STAGE_PADS.padDelay, chorus: DEFAULT_STAGE_PADS.padChorus, filter: DEFAULT_STAGE_PADS.padFilter, comp: DEFAULT_STAGE_PADS.padComp });
+  for (const id of ["kick", "snare", "clap", "hat", "cymbal", "tom", "shaker", "perc"] as const) {
+    stagePads.setDrumPitch(id, DEFAULT_STAGE_PADS.drumPitch[id]);
+    stagePads.setDrumTone(id, DEFAULT_STAGE_PADS.drumTone[id]);
+    stagePads.clearDrumSample(id);
+  }
   keyboard.setSplitPoint(factory.splitPoint);
   keyboard.setRange(48, whiteKeys());
   void applyPresetToEngine(factory, true).then(() => {
@@ -1137,6 +1203,42 @@ const panelDeps: PanelDeps = {
   },
 };
 
+const stagePadsPanelDeps: StagePadsPanelDeps = {
+  engine: stagePads,
+  presets: () => [...FACTORY_PRESETS, ...listUserPresets()].map((p) => ({ id: p.id, name: p.name })),
+  actions: {
+    setTab: (tab) => store.patchUi({ tab }),
+    setMode: (mode) => { store.update((d) => { d.pads.mode = mode; }); schedulePersist(); },
+    setBank: (bank: StationPadBank) => { store.update((d) => { d.pads.bank = bank; d.ui.status = `BANCO ${bank} ATIVO`; }); schedulePersist(); },
+    toggleModule: (module) => { store.update((d) => { d.pads.modules[module] = !d.pads.modules[module]; }); schedulePersist(); },
+    beginLearn: (target) => {
+      store.patchUi({ learnTarget: target, status: `LEARN: mova o controle físico · ${target.toUpperCase()}` });
+      bridge.haptic("medium");
+    },
+    removeMappingsForTarget: (target) => {
+      store.update((d) => { d.preset.midi.mappings = d.preset.midi.mappings.filter((m) => m.target !== target); });
+      schedulePersist();
+    },
+    loadPreset: (id) => loadPreset(id),
+    toggleContinuous: (id) => { void engine.start(); const next = !store.get().pads.continuousOn[id]; const s = store.get().pads; stagePads.setContinuous(id, next, s.continuousVolume[id], s.continuousTranspose[id]); store.update((d) => { d.pads.continuousOn[id] = next; }); schedulePersist(); },
+    setContinuousVolume: (id, value) => { stagePads.setContinuousVolume(id, value); store.update((d) => { d.pads.continuousVolume[id] = value; }); schedulePersist(); },
+    setContinuousTranspose: (id, value) => { const next = clamp(value, -24, 24); stagePads.setContinuousTranspose(id, next); store.update((d) => { d.pads.continuousTranspose[id] = next; }); schedulePersist(); },
+    transposeContinuous: (id, delta) => { const next = clamp(store.get().pads.continuousTranspose[id] + delta, -24, 24); stagePads.setContinuousTranspose(id, next); store.update((d) => { d.pads.continuousTranspose[id] = next; }); schedulePersist(); },
+    triggerDrum: (id) => { void engine.start(); stagePads.triggerDrum(id); },
+    setDrumVolume: (id, value) => { stagePads.setDrumVolume(id, value); store.update((d) => { d.pads.drumVolume[id] = value; }); schedulePersist(); },
+    setDrumPitch: (id, value) => { stagePads.setDrumPitch(id, value); store.update((d) => { d.pads.drumPitch[id] = value; }); schedulePersist(); },
+    setDrumTone: (id, value) => { stagePads.setDrumTone(id, value); store.update((d) => { d.pads.drumTone[id] = value; }); schedulePersist(); },
+    importDrumSample: (id) => { void (async () => { const file = await bridge.pickFile(".mp3,.wav,.ogg,.m4a,audio/*"); if (!file) return; try { await engine.start(); await stagePads.importDrumSample(id, file.bytes); store.update((d) => { d.pads.drumSampleName[id] = file.name.slice(0, 28); }); schedulePersist(); toast(`ÁUDIO CARREGADO: ${file.name}`); } catch (err) { toast(`FALHA NO ÁUDIO: ${err instanceof Error ? err.message : "formato inválido"}`); } })(); },
+    setKit: (kit) => { stagePads.setKit(kit); store.update((d) => { d.pads.kit = kit; }); schedulePersist(); },
+    setBpm: (value) => { stagePads.setBpm(value); store.update((d) => { d.pads.bpm = stagePads.getBpm(); }); schedulePersist(); },
+    tapTempo: () => { const bpm = stagePads.tapTempo(); store.update((d) => { d.pads.bpm = bpm; }); schedulePersist(); },
+    toggleMetronome: () => { const next = !store.get().pads.metronome; stagePads.setMetronome(next); store.update((d) => { d.pads.metronome = next; }); schedulePersist(); },
+    toggleLoop: () => { const next = !store.get().pads.loop; stagePads.setLoop(next, store.get().pads.loopPattern); store.update((d) => { d.pads.loop = next; }); schedulePersist(); },
+    setLoopPattern: (value) => { stagePads.setLoop(store.get().pads.loop, value); store.update((d) => { d.pads.loopPattern = value; }); schedulePersist(); },
+    transport: (action) => { if (action === "start") { void engine.start(); stagePads.start(); } else if (action === "pause") stagePads.pause(); else stagePads.stop(); },
+    setEffects: (patch) => { const next = { ...store.get().pads, ...patch }; stagePads.setEffects({ reverb: next.padReverb, delay: next.padDelay, chorus: next.padChorus, filter: next.padFilter, comp: next.padComp }); store.update((d) => Object.assign(d.pads, patch)); schedulePersist(); },
+  },
+};
 const libDeps: LibPanelDeps = {
   actions: {
     assignInstrument: (id) => void assignInstrument(id),
@@ -1216,6 +1318,7 @@ const libDeps: LibPanelDeps = {
 /** ------------------------------------------------------------ shell da UI */
 
 const TAB_LABELS: { id: TabId; label: string }[] = [
+  { id: "PADS", label: "STATION PADS" },
   { id: "MIXER", label: "MIXER" },
   { id: "SOUND", label: "SOUND" },
   { id: "PRESET", label: "PRESET" },
@@ -1237,9 +1340,9 @@ const SCENE_THEME_LABELS: Record<SceneTheme, string> = {
 };
 type LayoutPreset = "LIVE" | "FX" | "STUDIO";
 const LAYOUT_PRESETS: Record<LayoutPreset, TabId[]> = {
-  LIVE: ["KEYS", "MIXER", "FX", "SOUND", "PRESET", "MIDI", "ZONES"],
-  FX: ["FX", "SOUND", "PRESET", "MIXER", "KEYS", "MIDI", "ZONES"],
-  STUDIO: ["SOUND", "FX", "KEYS", "MIXER", "PRESET", "MIDI", "ZONES"],
+  LIVE: ["KEYS", "PADS", "MIXER", "FX", "SOUND", "PRESET", "MIDI", "ZONES"],
+  FX: ["PADS", "FX", "SOUND", "PRESET", "MIXER", "KEYS", "MIDI", "ZONES"],
+  STUDIO: ["PADS", "SOUND", "FX", "KEYS", "MIXER", "PRESET", "MIDI", "ZONES"],
 };
 let layoutPreset: LayoutPreset = "LIVE";
 try {
@@ -1304,7 +1407,7 @@ window.visualViewport?.addEventListener("resize", syncViewportLayout, { passive:
 const app = h("div", "app");
 const topbar = h("header", "topbar");
 const brand = h("div", "brand");
-brand.appendChild(h("span", "brand-main", "MARTT"));
+brand.appendChild(h("span", "brand-main", "MARTT STAGE KEYS"));
 brand.appendChild(h("span", "brand-sub", "MUSIC WORKSTATION"));
 const statusRow = h("div", "status-row");
 const languageSelect = h("select", "language-select") as HTMLSelectElement;
@@ -1332,6 +1435,11 @@ sceneThemeButton.addEventListener("click", cycleSceneTheme);
 const designButton = h("button", "scene-theme-button design-button", "DESIGN") as HTMLButtonElement;
 designButton.type = "button";
 designButton.title = "Abrir gerenciamento de fundo e organização dos módulos";
+stationShortcutButton = h("button", "station-quick", "STATION") as HTMLButtonElement;
+stationShortcutButton.type = "button";
+stationShortcutButton.title = "Abrir Station Pads · atalho P";
+stationShortcutButton.setAttribute("aria-label", "Abrir Station Pads");
+stationShortcutButton.addEventListener("click", () => store.patchUi({ tab: "PADS" }));
 const resetButton = h("button", "reset-btn", "RESET") as HTMLButtonElement;
 resetButton.type = "button";
 resetButton.title = "Restaurar o preset, mixer, efeitos, MIDI e oitava padrão";
@@ -1340,6 +1448,7 @@ statusRow.appendChild(resetButton);
 statusRow.appendChild(languageSelect);
 statusRow.appendChild(sceneThemeButton);
 statusRow.appendChild(designButton);
+statusRow.appendChild(stationShortcutButton);
 statusRow.appendChild(chipAudio);
 statusRow.appendChild(chipMidi);
 statusRow.appendChild(chipLat);
@@ -1361,6 +1470,7 @@ const workspace = h("main", "workspace");
 
 const panels: Record<TabId, Panel> = {
   KEYS: buildKeysPanel(panelDeps),
+  PADS: buildStagePadsPanel(stagePadsPanelDeps),
   MIXER: buildMixerPanel(panelDeps),
   FX: buildFxPanel(panelDeps),
   SOUND: buildSoundPanel(libDeps),
@@ -1455,7 +1565,17 @@ const setDesignOpen = (open: boolean): void => { designOverlay.classList.toggle(
 designButton.addEventListener("click", () => setDesignOpen(true));
 designClose.addEventListener("click", () => setDesignOpen(false));
 designOverlay.addEventListener("click", (event) => { if (event.target === designOverlay) setDesignOpen(false); });
-window.addEventListener("keydown", (event) => { if (event.key === "Escape") setDesignOpen(false); });
+window.addEventListener("keydown", (event) => {
+  if (event.key === "Escape") {
+    setDesignOpen(false);
+    if (store.get().ui.tab === "PADS") store.patchUi({ tab: "KEYS" });
+    return;
+  }
+  const target = event.target as HTMLElement | null;
+  if (target && (target.tagName === "INPUT" || target.tagName === "SELECT" || target.tagName === "TEXTAREA" || target.isContentEditable)) return;
+  if (event.key.toLowerCase() === "p") { event.preventDefault(); store.patchUi({ tab: "PADS" }); }
+  if (event.key.toLowerCase() === "k") { event.preventDefault(); store.patchUi({ tab: "KEYS" }); }
+});
 
 const keyboardFooter = h("footer", "keyboard-footer");
 const kbdToolbar = h("div", "kbd-toolbar");
@@ -1659,13 +1779,13 @@ root.appendChild(app);
 const rotateOverlay = h("div", "rotate-overlay");
 rotateOverlay.appendChild(h("div", "rotate-glyph", "↻"));
 rotateOverlay.appendChild(h("div", "rotate-title", "GIRE O APARELHO DE LADO"));
-rotateOverlay.appendChild(h("div", "rotate-copy", "O MARTT KEYS foi projetado para controle horizontal, mixer e teclado MIDI completo."));
+rotateOverlay.appendChild(h("div", "rotate-copy", "O MARTT STAGE KEYS foi projetado para controle horizontal, mixer e teclado MIDI completo."));
 root.appendChild(rotateOverlay);
 
 // overlay de energia (o navegador exige um gesto para iniciar o áudio)
 const power = h("div", "power-overlay");
 const powerInner = h("div", "power-inner");
-powerInner.appendChild(h("div", "power-brand", "MARTT KEYS"));
+powerInner.appendChild(h("div", "power-brand", "MARTT STAGE KEYS"));
 powerInner.appendChild(
   h("div", "power-sub", "PROFESSIONAL SOUND · MIDI & KEYBOARD WORKSTATION"),
 );
@@ -1839,6 +1959,7 @@ function updateKbdRange(): void {
 
 store.subscribe((state) => {
   for (const [id, b] of tabButtons) b.classList.toggle("on", state.ui.tab === id);
+  stationShortcutButton?.classList.toggle("on", state.ui.tab === "PADS");
   const liveLayout = state.ui.tab === "KEYS" || state.ui.tab === "MIXER" || state.ui.tab === "FX";
   workspace.classList.toggle("live-layout", liveLayout);
   for (const [id, panel] of Object.entries(panels)) {
