@@ -478,6 +478,12 @@ export class StationController {
     this.o.pads.padOff(index);
   }
 
+  /** Interrompe somente o bloco que será editado por pressão longa. */
+  cancelPad(index: number): void {
+    this.holdCount.delete(index);
+    this.o.pads.padOff(index);
+  }
+
   stopAllMusical(): void {
     this.holdCount.clear();
     this.o.pads.allPadsOff();

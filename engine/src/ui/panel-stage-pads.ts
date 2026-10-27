@@ -352,6 +352,7 @@ export function buildStagePadsPanel(deps: StagePadsPanelDeps): Panel {
 
   function bindMusicalBlock(b: HTMLButtonElement, i: number): void {
     const pointers = new Set<number>();
+    const longPressed = new Set<number>();
     const editTimers = new Map<number, number>();
     b.addEventListener("pointerdown", (ev) => {
       ev.preventDefault();
@@ -368,15 +369,20 @@ export function buildStagePadsPanel(deps: StagePadsPanelDeps): Panel {
       station.padPress(i);
       editTimers.set(ev.pointerId, window.setTimeout(() => {
         editTimers.delete(ev.pointerId);
-        if (pointers.has(ev.pointerId)) openBlockEditor(i);
+        if (pointers.has(ev.pointerId)) {
+          longPressed.add(ev.pointerId);
+          station.cancelPad(i);
+          openBlockEditor(i);
+        }
       }, 700));
     });
     const end = (ev: PointerEvent) => {
       if (!pointers.delete(ev.pointerId)) return;
+      const wasLongPress = longPressed.delete(ev.pointerId);
       const timer = editTimers.get(ev.pointerId);
       if (timer !== undefined) window.clearTimeout(timer);
       editTimers.delete(ev.pointerId);
-      station.padRelease(i);
+      if (!wasLongPress) station.padRelease(i);
     };
     b.addEventListener("pointerup", end);
     b.addEventListener("pointercancel", end);
