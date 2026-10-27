@@ -352,6 +352,7 @@ export function buildStagePadsPanel(deps: StagePadsPanelDeps): Panel {
 
   function bindMusicalBlock(b: HTMLButtonElement, i: number): void {
     const pointers = new Set<number>();
+    const editTimers = new Map<number, number>();
     b.addEventListener("pointerdown", (ev) => {
       ev.preventDefault();
       if (editMode) {
@@ -365,9 +366,16 @@ export function buildStagePadsPanel(deps: StagePadsPanelDeps): Panel {
       }
       pointers.add(ev.pointerId);
       station.padPress(i);
+      editTimers.set(ev.pointerId, window.setTimeout(() => {
+        editTimers.delete(ev.pointerId);
+        if (pointers.has(ev.pointerId)) openBlockEditor(i);
+      }, 700));
     });
     const end = (ev: PointerEvent) => {
       if (!pointers.delete(ev.pointerId)) return;
+      const timer = editTimers.get(ev.pointerId);
+      if (timer !== undefined) window.clearTimeout(timer);
+      editTimers.delete(ev.pointerId);
       station.padRelease(i);
     };
     b.addEventListener("pointerup", end);
@@ -1038,6 +1046,7 @@ export function buildStagePadsPanel(deps: StagePadsPanelDeps): Panel {
             volume: 0.75,
             pitch: 0,
             tone: 0.9,
+            reverb: 0.08,
             role: null,
             source: { kind: "factory", sound },
             pending: null,
@@ -1059,8 +1068,8 @@ export function buildStagePadsPanel(deps: StagePadsPanelDeps): Panel {
     const slot: DrumPadSlot | undefined = id ? station.state.drums.pads.find((p) => p.id === id) : undefined;
     if (!slot && station.state.drums.pads.length >= MAX_DRUM_PADS) return;
     const draft: DrumPadDraft = slot
-      ? { id: slot.id, name: slot.name, color: slot.color, volume: slot.volume, pitch: slot.pitch, tone: slot.tone, role: slot.role, source: slot.source, pending: null }
-      : { id: null, name: "", color: PAD_COLOR_SWATCHES[station.state.drums.pads.length % PAD_COLOR_SWATCHES.length], volume: 0.75, pitch: 0, tone: 0.9, role: null, source: { kind: "empty" }, pending: null };
+      ? { id: slot.id, name: slot.name, color: slot.color, volume: slot.volume, pitch: slot.pitch, tone: slot.tone, reverb: slot.reverb, role: slot.role, source: slot.source, pending: null }
+      : { id: null, name: "", color: PAD_COLOR_SWATCHES[station.state.drums.pads.length % PAD_COLOR_SWATCHES.length], volume: 0.75, pitch: 0, tone: 0.9, reverb: 0.08, role: null, source: { kind: "empty" }, pending: null };
     openSheet(slot ? `Editar · ${slot.name}` : "+ Adicionar Drum Pad", (body, foot) => {
       const src = section("Som do bloco");
       const fileStatus = h("div", "st-file-status", "");
@@ -1136,6 +1145,7 @@ export function buildStagePadsPanel(deps: StagePadsPanelDeps): Panel {
         slider({ label: "Volume", min: 0, max: 1, step: 0.01, value: draft.volume, format: pct, onInput: (v) => (draft.volume = v) }).el,
         slider({ label: "Afinação", min: -12, max: 12, step: 1, value: draft.pitch, format: (v) => `${v > 0 ? "+" : ""}${v} st`, onInput: (v) => (draft.pitch = v) }).el,
         slider({ label: "Brilho", min: 0, max: 1, step: 0.01, value: draft.tone, format: pct, onInput: (v) => (draft.tone = v) }).el,
+        slider({ label: "Reverb individual", min: 0, max: 1, step: 0.01, value: draft.reverb, format: pct, onInput: (v) => (draft.reverb = v) }).el,
       );
       mix.appendChild(h("div", "st-mini-label", "Usar no loop rítmico como"));
       const none = document.createElement("option");

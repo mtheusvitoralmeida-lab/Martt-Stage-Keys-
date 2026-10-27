@@ -27,6 +27,7 @@ interface LayerRuntime {
 interface DrumVoice {
   src: AudioBufferSourceNode;
   gain: GainNode;
+  padFx?: EffectsChain;
 }
 
 export interface DecodedSample {
@@ -374,7 +375,7 @@ export class StagePadsEngine {
     return null;
   }
 
-  private playBuffer(buffer: AudioBuffer, volume: number, pitch: number, tone: number, time: number): DrumVoice {
+  private playBuffer(buffer: AudioBuffer, volume: number, pitch: number, tone: number, time: number, reverb = 0): DrumVoice {
     const ctx = this.ctx;
     const src = ctx.createBufferSource();
     src.buffer = buffer;
@@ -391,13 +392,27 @@ export class StagePadsEngine {
     } else {
       src.connect(gain);
     }
-    gain.connect(this.drumBus);
-    const voice: DrumVoice = { src, gain };
+    let padFx: EffectsChain | undefined;
+    if (reverb > 0.001) {
+      padFx = new EffectsChain(ctx);
+      padFx.setReverb({ on: true, mix: Math.min(0.85, reverb * 0.85), size: 0.38, decay: 0.46, damp: 0.42 });
+      padFx.setDelay({ on: false, mix: 0, time: 0.12, feedback: 0, pingpong: false });
+      padFx.setChorus({ on: false, mix: 0, rate: 0.5, depth: 0.2, spread: 0.5 });
+      padFx.setCreative({ on: false, cutoff: 18000, resonance: 0, drive: 0, phaserRate: 0.25, phaserDepth: 0, phaserMix: 0 });
+      padFx.setComp({ on: false, threshold: 0, ratio: 1, attack: 0.003, release: 0.1, makeup: 0 });
+      gain.connect(padFx.input);
+      padFx.output.connect(this.drumBus);
+    } else {
+      gain.connect(this.drumBus);
+    }
+    const voice: DrumVoice = { src, gain, padFx };
     this.drumVoices.add(voice);
     src.onended = () => {
       this.drumVoices.delete(voice);
       try {
         gain.disconnect();
+        voice.padFx?.input.disconnect();
+        voice.padFx?.output.disconnect();
       } catch {
         /* já desconectado */
       }
@@ -432,7 +447,7 @@ export class StagePadsEngine {
       this.fadeVoice(this.openHat, when, 0.025);
       this.openHat = null;
     }
-    const voice = this.playBuffer(buffer, slot.volume * Math.max(0.05, Math.min(1, velocity)), slot.pitch, slot.tone, when);
+    const voice = this.playBuffer(buffer, slot.volume * Math.max(0.05, Math.min(1, velocity)), slot.pitch, slot.tone, when, slot.reverb);
     if (buffer.duration > 2) this.longVoices.set(slot.id, voice);
     if (role === "openhat") this.openHat = voice;
     const delayMs = (when - this.ctx.currentTime) * 1000;

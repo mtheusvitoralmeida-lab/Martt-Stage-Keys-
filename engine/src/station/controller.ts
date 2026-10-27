@@ -83,6 +83,7 @@ export interface DrumPadDraft {
   volume: number;
   pitch: number;
   tone: number;
+  reverb: number;
   role: DrumSoundId | null;
   source: DrumSource;
   pending: PendingSample | null;
@@ -667,7 +668,7 @@ export class StationController {
     if (draft.pending) buffer = draft.pending.buffer;
     else if (draft.source.kind === "factory") buffer = this.o.pads.factoryBuffer(draft.source.sound);
     else if (draft.source.kind === "sample") {
-      const slot: DrumPadSlot = { id: draft.id ?? "preview", name: draft.name, color: draft.color, volume: draft.volume, pitch: draft.pitch, tone: draft.tone, source: draft.source, role: draft.role, midiNote: null };
+      const slot: DrumPadSlot = { id: draft.id ?? "preview", name: draft.name, color: draft.color, volume: draft.volume, pitch: draft.pitch, tone: draft.tone, reverb: draft.reverb, source: draft.source, role: draft.role, midiNote: null };
       if (this.o.pads.triggerPad(slot)) return;
     }
     if (!buffer) {
@@ -705,6 +706,7 @@ export class StationController {
       volume: draft.volume,
       pitch: draft.pitch,
       tone: draft.tone,
+      reverb: draft.reverb,
       source,
       role: draft.role,
       midiNote: previous?.midiNote ?? null,

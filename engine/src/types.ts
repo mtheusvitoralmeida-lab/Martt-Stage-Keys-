@@ -340,6 +340,8 @@ export interface DrumPadSlot {
   pitch: number;
   /** brilho (filtro) 0..1 */
   tone: number;
+  /** envio individual para o reverb do próprio disparo, 0..1 */
+  reverb: number;
   source: DrumSource;
   /** função usada pelos loops rítmicos (null = não participa) */
   role: DrumSoundId | null;

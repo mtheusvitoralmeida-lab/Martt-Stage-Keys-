@@ -33,4 +33,15 @@ describe("Station Pads v3", () => {
     expect(state.drumBanks[0].pads[0].name).not.toBe(state.drumBanks[1].pads[0].name);
     expect(first.id).not.toBe(state.drumBanks[1].pads[0].id);
   });
+
+  it("mantém reverb individual nos pads de fábrica e aplica fallback na migração", () => {
+    const state = defaultStationState();
+    expect(state.drumBanks[0].pads[0].reverb).toBeGreaterThanOrEqual(0);
+    const migrated = migrateStationState({
+      version: 3,
+      drumBanks: [{ pads: [{ id: "legacy", source: { kind: "factory", sound: "kick" } }] }],
+    });
+    expect(migrated.drumBanks[0].pads[0].reverb).toBeGreaterThanOrEqual(0);
+    expect(migrated.drumBanks[0].pads[0].reverb).toBeLessThanOrEqual(1);
+  });
 });
