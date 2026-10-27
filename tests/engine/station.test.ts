@@ -1,0 +1,36 @@
+import { describe, expect, it } from "vitest";
+import { defaultStationState, migrateStationState } from "../../engine/src/station/logic";
+
+describe("Station Pads v3", () => {
+  it("cria seis bancos musicais e seis bancos de bateria com oito posições", () => {
+    const state = defaultStationState();
+    expect(state.musicalBanks).toHaveLength(6);
+    expect(state.drumBanks).toHaveLength(6);
+    expect(state.drumBanks.every((bank) => bank.pads.length === 8)).toBe(true);
+    const ids = state.drumBanks.flatMap((bank) => bank.pads.map((pad) => pad.id));
+    expect(new Set(ids).size).toBe(48);
+  });
+
+  it("migra um estado v2 para o primeiro banco sem perder o timbre ativo", () => {
+    const state = migrateStationState({
+      version: 2,
+      tab: "DRUMS",
+      musical: { octave: 4, layers: [{ id: "x", timbreId: "station.warm-pad", name: "Warm Pad", volume: .4, octaveShift: 0, on: true }] },
+      drums: { kit: "POP", pads: [{ id: "old-kick", name: "Kick", color: "#ff0000", volume: .5, pitch: 2, tone: .8, source: { kind: "factory", sound: "kick" }, role: "kick", midiNote: null }] },
+    });
+    expect(state.version).toBe(3);
+    expect(state.tab).toBe("DRUMS");
+    expect(state.activeMusicalBank).toBe(0);
+    expect(state.activeDrumBank).toBe(0);
+    expect(state.musicalBanks[0].state.layers[0].timbreId).toBe("station.warm-pad");
+    expect(state.drums.kit).toBe("POP");
+  });
+
+  it("mantém IDs exclusivos quando os bancos são editados separadamente", () => {
+    const state = defaultStationState();
+    const first = state.drumBanks[0].pads[0];
+    state.drumBanks[1].pads[0].name = "Meu Kick";
+    expect(state.drumBanks[0].pads[0].name).not.toBe(state.drumBanks[1].pads[0].name);
+    expect(first.id).not.toBe(state.drumBanks[1].pads[0].id);
+  });
+});

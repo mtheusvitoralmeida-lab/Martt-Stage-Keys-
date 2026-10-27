@@ -177,8 +177,53 @@ export class StationController {
   }
 
   private mutate(fn: (s: StagePadsState) => void, persist = true): void {
-    this.o.store.update((d) => fn(d.pads));
+    this.o.store.update((d) => {
+      fn(d.pads);
+      // Mantém uma cópia independente do banco ativo. Assim trocar de banco
+      // nunca altera por acidente os outros cinco bancos persistentes.
+      const p = d.pads;
+      const clone = <T>(v: T): T => JSON.parse(JSON.stringify(v)) as T;
+      p.musicalBanks[p.activeMusicalBank].state = clone(p.musical);
+      const { id, name, ...drums } = p.drumBanks[p.activeDrumBank];
+      p.drumBanks[p.activeDrumBank] = { id, name, ...clone(drums) };
+    });
     if (persist) this.schedulePersist();
+  }
+
+  selectMusicalBank(index: number): void {
+    const next = Math.max(0, Math.min(this.state.musicalBanks.length - 1, Math.floor(index)));
+    if (next === this.state.activeMusicalBank) return;
+    this.o.pads.allPadsOff();
+    this.o.store.update((d) => {
+      const p = d.pads;
+      p.musicalBanks[p.activeMusicalBank].state = JSON.parse(JSON.stringify(p.musical));
+      p.activeMusicalBank = next;
+      p.musical = JSON.parse(JSON.stringify(p.musicalBanks[next].state));
+    });
+    void this.syncLayers();
+    this.o.toast(`MUSICAL PAD ${next + 1}: ${this.state.musicalBanks[next].name}`);
+    this.schedulePersist();
+  }
+
+  selectDrumBank(index: number): void {
+    const next = Math.max(0, Math.min(this.state.drumBanks.length - 1, Math.floor(index)));
+    if (next === this.state.activeDrumBank) return;
+    this.o.pads.stopAllDrums();
+    this.o.store.update((d) => {
+      const p = d.pads;
+      const old = p.drumBanks[p.activeDrumBank];
+      p.drumBanks[p.activeDrumBank] = { ...old, ...JSON.parse(JSON.stringify(p.drums)) };
+      p.activeDrumBank = next;
+      const target = p.drumBanks[next];
+      p.drums = JSON.parse(JSON.stringify(target));
+    });
+    const d = this.state.drums;
+    this.o.pads.setKit(d.kit);
+    this.o.pads.setDrumVolume(d.volume);
+    this.o.pads.setDrumFx(d.fx);
+    void this.loadDrumSamples();
+    this.o.toast(`DRUM BANK ${next + 1}: ${this.state.drumBanks[next].name}`);
+    this.schedulePersist();
   }
 
   schedulePersist(): void {

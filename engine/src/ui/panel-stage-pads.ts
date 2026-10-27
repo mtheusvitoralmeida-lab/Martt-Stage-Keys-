@@ -218,6 +218,28 @@ export function buildStagePadsPanel(deps: StagePadsPanelDeps): Panel {
   tabs.append(tabMusical, tabDrums);
   el.appendChild(tabs);
 
+  // Bancos independentes: cada botão troca um estado persistente completo,
+  // sem reutilizar os oito IDs do banco anterior.
+  const bankNav = h("div", "st-bank-nav");
+  const musicalBankNav = h("div", "st-bank-row");
+  const drumBankNav = h("div", "st-bank-row");
+  const musicalBankButtons: HTMLButtonElement[] = [];
+  const drumBankButtons: HTMLButtonElement[] = [];
+  for (let i = 0; i < 6; i++) {
+    const mb = btn(`M${i + 1}`, "st-bank-btn", () => station.selectMusicalBank(i));
+    mb.title = `Musical Pad ${i + 1}`;
+    musicalBankButtons.push(mb);
+    musicalBankNav.appendChild(mb);
+    const db = btn(`D${i + 1}`, "st-bank-btn", () => station.selectDrumBank(i));
+    db.title = `Banco de Drum Pads ${i + 1} · 8 sons independentes`;
+    drumBankButtons.push(db);
+    drumBankNav.appendChild(db);
+  }
+  musicalBankNav.prepend(h("span", "st-bank-label", "MUSICAL PADS"));
+  drumBankNav.prepend(h("span", "st-bank-label", "DRUM BANKS"));
+  bankNav.append(musicalBankNav, drumBankNav);
+  el.appendChild(bankNav);
+
   /* ---------------- painel rápido: MUSICAL */
   const quickMusical = h("div", "st-quick st-quick-musical");
   const qmRow1 = h("div", "st-quick-row");
@@ -1181,6 +1203,10 @@ export function buildStagePadsPanel(deps: StagePadsPanelDeps): Panel {
     tabDrums.classList.toggle("on", isDrums);
     tabMusical.setAttribute("aria-pressed", String(!isDrums));
     tabDrums.setAttribute("aria-pressed", String(isDrums));
+    musicalBankButtons.forEach((b, i) => b.classList.toggle("on", i === s.activeMusicalBank));
+    drumBankButtons.forEach((b, i) => b.classList.toggle("on", i === s.activeDrumBank));
+    musicalBankNav.classList.toggle("muted", isDrums);
+    drumBankNav.classList.toggle("muted", !isDrums);
     actTimbres.textContent = isDrums ? "Sons" : "Timbres";
 
     const m = s.musical;

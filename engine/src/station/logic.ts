@@ -12,7 +12,9 @@ import type {
   DrumPadsState,
   DrumSoundId,
   MusicalLayer,
+  MusicalPadBank,
   MusicalPadsState,
+  DrumPadBank,
   StagePadsState,
   StationClockState,
 } from "../types";
@@ -21,13 +23,17 @@ export const NOTE_NAMES = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A",
 export const OCTAVE_MIN = 1;
 export const OCTAVE_MAX = 6;
 export const MAX_LAYERS = 3;
-export const MAX_DRUM_PADS = 24;
+export const MAX_DRUM_PADS = 8;
+export const MUSICAL_BANK_COUNT = 6;
+export const DRUM_BANK_COUNT = 6;
 export const MAX_SAMPLE_SECONDS = 45;
 
 export const STATION_GREEN = "#00C853";
 export const STATION_NEON = "#39FF14";
 
 export const DRUM_KITS: DrumKitId[] = ["GOSPEL", "WORSHIP", "POP", "ELECTRONIC"];
+export const MUSICAL_BANK_LABELS = ["Ambient 1", "Ambient 2", "Worship 1", "Worship 2", "Cinematic", "Livre"];
+export const DRUM_BANK_LABELS = ["Kit 01", "Kit 02", "Kit 03", "Kit 04", "Kit 05", "Kit 06"];
 export const DRUM_KIT_LABELS: Record<DrumKitId, string> = {
   GOSPEL: "Gospel",
   WORSHIP: "Worship",
@@ -171,7 +177,7 @@ export function factoryDrumPad(sound: DrumSoundId, id = `dp-${sound}`): DrumPadS
   };
 }
 
-export const DEFAULT_DRUM_LAYOUT: DrumSoundId[] = ["kick", "snare", "clap", "hat", "openhat", "cymbal", "tom", "shaker", "perc"];
+export const DEFAULT_DRUM_LAYOUT: DrumSoundId[] = ["kick", "snare", "clap", "hat", "openhat", "cymbal", "tom", "shaker"];
 
 export function defaultMusicalLayer(): MusicalLayer {
   return { id: "layer-main", timbreId: "station.warm-pad", name: "Warm Pad", volume: 0.85, octaveShift: 0, on: true };
@@ -210,8 +216,23 @@ export function defaultClock(): StationClockState {
   return { bpm: 78, metronome: false, loop: false, loopPattern: "GOSPEL" };
 }
 
+export function defaultMusicalBanks(): MusicalPadBank[] {
+  return MUSICAL_BANK_LABELS.map((name, i) => ({ id: `musical-${i + 1}`, name, state: defaultMusical() }));
+}
+
+export function defaultDrumBanks(): DrumPadBank[] {
+  return DRUM_BANK_LABELS.map((name, i) => {
+    const d = defaultDrums();
+    d.kit = DRUM_KITS[i % DRUM_KITS.length];
+    d.pads = d.pads.map((p) => ({ ...p, id: `drum-${i + 1}-${p.source.kind === "factory" ? p.source.sound : p.id}` }));
+    return { id: `drums-${i + 1}`, name, ...d };
+  });
+}
+
 export function defaultStationState(): StagePadsState {
-  return { version: 2, tab: "MUSICAL", musical: defaultMusical(), drums: defaultDrums(), clock: defaultClock(), activeSetId: null };
+  const musicalBanks = defaultMusicalBanks();
+  const drumBanks = defaultDrumBanks();
+  return { version: 3, tab: "MUSICAL", musical: musicalBanks[0].state, drums: drumBanks[0], musicalBanks, drumBanks, activeMusicalBank: 0, activeDrumBank: 0, clock: defaultClock(), activeSetId: null };
 }
 
 /* ------------------------------------------------------------ sanitização */
@@ -333,20 +354,51 @@ export function sanitizeClock(raw: Partial<StationClockState> | undefined): Stat
   };
 }
 
+function sanitizeBanks(raw: Record<string, unknown>, base: StagePadsState): StagePadsState {
+  const musicalRaw = Array.isArray(raw.musicalBanks) ? raw.musicalBanks : [];
+  const drumRaw = Array.isArray(raw.drumBanks) ? raw.drumBanks : [];
+  const musicalBanks = base.musicalBanks.map((fallback, i) => {
+    const item = musicalRaw[i] as Partial<MusicalPadBank> | undefined;
+    return { id: fallback.id, name: typeof item?.name === "string" ? item.name : fallback.name, state: sanitizeMusical(item?.state as Partial<MusicalPadsState> | undefined) };
+  });
+  const drumBanks = base.drumBanks.map((fallback, i) => {
+    const item = drumRaw[i] as Partial<DrumPadBank> | undefined;
+    const d = sanitizeDrums(item);
+    return { ...d, id: fallback.id, name: typeof item?.name === "string" ? item.name : fallback.name, pads: d.pads.map((p, j) => ({ ...p, id: `drum-${i + 1}-${j}-${p.id}` })) };
+  });
+  const mi = Math.max(0, Math.min(musicalBanks.length - 1, typeof raw.activeMusicalBank === "number" ? Math.floor(raw.activeMusicalBank) : 0));
+  const di = Math.max(0, Math.min(drumBanks.length - 1, typeof raw.activeDrumBank === "number" ? Math.floor(raw.activeDrumBank) : 0));
+  return { ...base, musicalBanks, drumBanks, activeMusicalBank: mi, activeDrumBank: di, musical: musicalBanks[mi].state, drums: drumBanks[di] };
+}
+
 /** Converte o estado salvo (qualquer versão) para o formato atual. */
 export function migrateStationState(raw: unknown): StagePadsState {
   const base = defaultStationState();
   if (!raw || typeof raw !== "object") return base;
   const r = raw as Record<string, unknown>;
-  if (r.version === 2) {
-    return {
-      version: 2,
-      tab: r.tab === "DRUMS" ? "DRUMS" : "MUSICAL",
+  if (r.version === 3) {
+    const current = {
+      ...base,
+      tab: (r.tab === "DRUMS" ? "DRUMS" : "MUSICAL") as StagePadsState["tab"],
       musical: sanitizeMusical(r.musical as Partial<MusicalPadsState>),
       drums: sanitizeDrums(r.drums as Partial<DrumPadsState>),
       clock: sanitizeClock(r.clock as Partial<StationClockState>),
       activeSetId: typeof r.activeSetId === "string" ? r.activeSetId : null,
     };
+    return sanitizeBanks(r, current);
+  }
+  if (r.version === 2) {
+    const current = {
+      ...base,
+      tab: (r.tab === "DRUMS" ? "DRUMS" : "MUSICAL") as StagePadsState["tab"],
+      musical: sanitizeMusical(r.musical as Partial<MusicalPadsState>),
+      drums: sanitizeDrums(r.drums as Partial<DrumPadsState>),
+      clock: sanitizeClock(r.clock as Partial<StationClockState>),
+      activeSetId: typeof r.activeSetId === "string" ? r.activeSetId : null,
+    };
+    current.musicalBanks[0].state = current.musical;
+    current.drumBanks[0] = { ...current.drums, id: "drums-1", name: DRUM_BANK_LABELS[0] };
+    return current;
   }
   // v1 (Continuous Pads/8 drums fixos): aproveita kit, BPM, volumes e efeitos
   if (isKit(r.kit)) base.drums.kit = r.kit;

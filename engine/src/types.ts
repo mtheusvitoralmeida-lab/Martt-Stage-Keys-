@@ -364,6 +364,19 @@ export interface DrumPadsState {
   fx: DrumFxState;
 }
 
+/** Banco musical independente: cada banco mantém timbres, volumes e 12 notas. */
+export interface MusicalPadBank {
+  id: string;
+  name: string;
+  state: MusicalPadsState;
+}
+
+/** Banco persistente de oito Drum Pads; os IDs permanecem exclusivos por banco. */
+export interface DrumPadBank extends DrumPadsState {
+  id: string;
+  name: string;
+}
+
 export interface StationClockState {
   bpm: number;
   metronome: boolean;
@@ -373,10 +386,14 @@ export interface StationClockState {
 
 /** Estado persistente do Station Pads (Musical Pads + Drum Pads + clock). */
 export interface StagePadsState {
-  version: 2;
+  version: 3;
   tab: StationTab;
   musical: MusicalPadsState;
   drums: DrumPadsState;
+  musicalBanks: MusicalPadBank[];
+  drumBanks: DrumPadBank[];
+  activeMusicalBank: number;
+  activeDrumBank: number;
   clock: StationClockState;
   activeSetId: string | null;
 }
