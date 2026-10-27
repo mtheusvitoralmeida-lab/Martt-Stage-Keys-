@@ -7,6 +7,7 @@
 import { HostBridge } from "./bridge";
 import { MarttEngine } from "./audio/engine";
 import { StagePadsEngine } from "./audio/stage-pads";
+import { StationController } from "./station/controller";
 import { identifyChord } from "./audio/chords";
 import { NoteDetector } from "./audio/note-detect";
 import {
@@ -31,7 +32,7 @@ import {
   restorePresetsMirror,
   saveUserPreset,
 } from "./state/presets";
-import { DEFAULT_STAGE_PADS, Store, type TabId } from "./state/store";
+import { Store, type TabId } from "./state/store";
 import {
   describeTarget,
   midiToName,
@@ -40,8 +41,6 @@ import {
   type MidiMapping,
   type PartId,
   type PresetData,
-  type StagePadsState,
-  type StationPadBank,
   type ZoneMode,
 } from "./types";
 import { base64ToArrayBuffer, clamp, h } from "./ui/dom";
@@ -66,29 +65,20 @@ import { buildStagePadsPanel, type StagePadsPanelDeps } from "./ui/panel-stage-p
 
 const bridge = new HostBridge();
 const engine = new MarttEngine();
-const stagePads = new StagePadsEngine(engine.ctx, engine.auxInput);
+const stagePads = new StagePadsEngine(engine, engine.auxInput);
 const library = new Library();
-function loadStagePads(): Partial<StagePadsState> | undefined {
-  try { return JSON.parse(localStorage.getItem("martt.stage-pads.v1") ?? "null") as Partial<StagePadsState> | undefined; } catch { return undefined; }
-}
 const store = new Store();
-const storedStagePads = loadStagePads();
-if (storedStagePads) {
-  store.update((d) => {
-    d.pads = {
-      ...d.pads, ...storedStagePads,
-      modules: { ...d.pads.modules, ...(storedStagePads.modules ?? {}) },
-      quickSlots: [...d.pads.quickSlots, ...(storedStagePads.quickSlots ?? [])].slice(0, 4),
-      continuousOn: { ...d.pads.continuousOn, ...(storedStagePads.continuousOn ?? {}) },
-      continuousVolume: { ...d.pads.continuousVolume, ...(storedStagePads.continuousVolume ?? {}) },
-      continuousTranspose: { ...d.pads.continuousTranspose, ...(storedStagePads.continuousTranspose ?? {}) },
-      drumVolume: { ...d.pads.drumVolume, ...(storedStagePads.drumVolume ?? {}) },
-      drumPitch: { ...d.pads.drumPitch, ...(storedStagePads.drumPitch ?? {}) },
-      drumTone: { ...d.pads.drumTone, ...(storedStagePads.drumTone ?? {}) },
-      drumSampleName: { ...d.pads.drumSampleName, ...(storedStagePads.drumSampleName ?? {}) },
-    };
-  });
-}
+/** Station Pads: Musical Pads (12 blocos cromáticos) + Drum Pads + clock. */
+const station = new StationController({
+  store,
+  core: engine,
+  pads: stagePads,
+  library,
+  bridge,
+  toast: (message) => toast(message),
+  beginCcLearn: (target) => beginStationCcLearn(target),
+});
+station.loadPersisted();
 
 const midiLog: MidiMonitorEntry[] = [];
 const activeNotes = new Set<number>();
@@ -199,7 +189,6 @@ function persistCurrent(): void {
   try {
     const p = currentPreset();
     localStorage.setItem("martt.current.v1", JSON.stringify(p));
-    localStorage.setItem("martt.stage-pads.v1", JSON.stringify(store.get().pads));
   } catch {
     /* quota */
   }
@@ -326,6 +315,12 @@ function pushLog(ev: MidiEvent, device: string): void {
 }
 
 function handleMidiEvent(ev: MidiEvent, device: string): void {
+  // Station Pads: notas aprendidas, oitava MIDI dos 12 blocos e GM canal 10.
+  // Vem antes do filtro de canal para a bateria eletrônica (canal 10) funcionar.
+  if ((ev.type === "noteon" || ev.type === "noteoff") && station.handleNote(ev.type, ev.data1, ev.data2, ev.channel)) {
+    pushLog(ev, device);
+    return;
+  }
   const state = store.get();
   const filter = state.preset.midi.channel;
   if (filter !== "any" && ev.channel >= 0 && ev.channel !== filter) {
@@ -448,6 +443,11 @@ function handleCc(cc: number, value: number): void {
   void modValue;
 }
 
+/** MIDI Learn de CC para controles do Station Pads (volume, reverb, filtro). */
+function beginStationCcLearn(target: string): void {
+  store.patchUi({ learnTarget: target, status: "MIDI LEARN: mova um knob/fader do controlador" });
+}
+
 function applyMappingValue(target: string, value: number): void {
   const v = value / 127;
   if (target === "master.volume") {
@@ -493,30 +493,8 @@ function applyMappingValue(target: string, value: number): void {
     }
     return;
   }
-  if (target.startsWith("pads.") || target.startsWith("drums.")) {
-    const [, id, fxKey] = target.split(".");
-    const continuousIds = ["ambient", "worship", "warm", "strings", "choir", "shimmer", "cinematic"] as const;
-    const drumIds = ["kick", "snare", "clap", "hat", "cymbal", "tom", "shaker", "perc"] as const;
-    if (continuousIds.includes(id as typeof continuousIds[number])) {
-      const pad = id as typeof continuousIds[number];
-      const next = v;
-      const s = store.get().pads;
-      stagePads.setContinuousVolume(pad, next);
-      stagePads.setContinuous(pad, s.continuousOn[pad], next, s.continuousTranspose[pad]);
-      store.update((d) => { d.pads.continuousVolume[pad] = next; });
-    } else if (drumIds.includes(id as typeof drumIds[number])) {
-      const pad = id as typeof drumIds[number];
-      stagePads.setDrumVolume(pad, v);
-      store.update((d) => { d.pads.drumVolume[pad] = v; });
-    } else if (target.startsWith("pads.fx.")) {
-      const key = fxKey as "padReverb" | "padDelay" | "padChorus" | "padFilter" | "padComp";
-      if (["padReverb", "padDelay", "padChorus", "padFilter", "padComp"].includes(key)) {
-        const next = { ...store.get().pads, [key]: v };
-        stagePads.setEffects({ reverb: next.padReverb, delay: next.padDelay, chorus: next.padChorus, filter: next.padFilter, comp: next.padComp });
-        store.update((d) => { d.pads[key] = v; });
-      }
-    }
-    schedulePersist();
+  if (target.startsWith("station.")) {
+    station.applyCc(target, v);
     return;
   }
   switch (target) {
@@ -692,8 +670,11 @@ function loadPreset(id: string): void {
 function resetToDefaults(): void {
   // O primeiro Factory Set é a referência sonora limpa do instrumento.
   engine.panic();
-  stagePads.stop();
-  stagePads.stopAllContinuous();
+  // O Station Pads é silenciado, mas seus blocos/MP3/sets do usuário são
+  // preservados (ele tem o próprio "Restaurar Station Pads" com confirmação).
+  stagePads.panic();
+  if (store.get().pads.clock.loop) station.toggleLoop();
+  if (store.get().pads.clock.metronome) station.toggleMetronome();
   sceneTheme = "green";
   applySceneTheme();
   if (sceneThemeButton) {
@@ -718,7 +699,6 @@ function resetToDefaults(): void {
   const factory = JSON.parse(JSON.stringify(FACTORY_PRESETS[0])) as PresetData;
   store.update((draft) => {
     draft.preset = factory;
-    draft.pads = JSON.parse(JSON.stringify(DEFAULT_STAGE_PADS)) as typeof draft.pads;
     draft.master.volumeDb = 0;
     draft.master.fxDb = -3;
     draft.ui.keyboardBase = 48;
@@ -735,16 +715,6 @@ function resetToDefaults(): void {
       level: 0,
     };
   });
-  stagePads.setBpm(DEFAULT_STAGE_PADS.bpm);
-  stagePads.setMetronome(false);
-  stagePads.setLoop(false, DEFAULT_STAGE_PADS.loopPattern);
-  stagePads.setKit(DEFAULT_STAGE_PADS.kit);
-  stagePads.setEffects({ reverb: DEFAULT_STAGE_PADS.padReverb, delay: DEFAULT_STAGE_PADS.padDelay, chorus: DEFAULT_STAGE_PADS.padChorus, filter: DEFAULT_STAGE_PADS.padFilter, comp: DEFAULT_STAGE_PADS.padComp });
-  for (const id of ["kick", "snare", "clap", "hat", "cymbal", "tom", "shaker", "perc"] as const) {
-    stagePads.setDrumPitch(id, DEFAULT_STAGE_PADS.drumPitch[id]);
-    stagePads.setDrumTone(id, DEFAULT_STAGE_PADS.drumTone[id]);
-    stagePads.clearDrumSample(id);
-  }
   keyboard.setSplitPoint(factory.splitPoint);
   keyboard.setRange(48, whiteKeys());
   void applyPresetToEngine(factory, true).then(() => {
@@ -1204,40 +1174,9 @@ const panelDeps: PanelDeps = {
 };
 
 const stagePadsPanelDeps: StagePadsPanelDeps = {
-  engine: stagePads,
-  presets: () => [...FACTORY_PRESETS, ...listUserPresets()].map((p) => ({ id: p.id, name: p.name })),
-  actions: {
-    setTab: (tab) => store.patchUi({ tab }),
-    setMode: (mode) => { store.update((d) => { d.pads.mode = mode; }); schedulePersist(); },
-    setBank: (bank: StationPadBank) => { store.update((d) => { d.pads.bank = bank; d.ui.status = `BANCO ${bank} ATIVO`; }); schedulePersist(); },
-    toggleModule: (module) => { store.update((d) => { d.pads.modules[module] = !d.pads.modules[module]; }); schedulePersist(); },
-    beginLearn: (target) => {
-      store.patchUi({ learnTarget: target, status: `LEARN: mova o controle físico · ${target.toUpperCase()}` });
-      bridge.haptic("medium");
-    },
-    removeMappingsForTarget: (target) => {
-      store.update((d) => { d.preset.midi.mappings = d.preset.midi.mappings.filter((m) => m.target !== target); });
-      schedulePersist();
-    },
-    loadPreset: (id) => loadPreset(id),
-    toggleContinuous: (id) => { void engine.start(); const next = !store.get().pads.continuousOn[id]; const s = store.get().pads; stagePads.setContinuous(id, next, s.continuousVolume[id], s.continuousTranspose[id]); store.update((d) => { d.pads.continuousOn[id] = next; }); schedulePersist(); },
-    setContinuousVolume: (id, value) => { stagePads.setContinuousVolume(id, value); store.update((d) => { d.pads.continuousVolume[id] = value; }); schedulePersist(); },
-    setContinuousTranspose: (id, value) => { const next = clamp(value, -24, 24); stagePads.setContinuousTranspose(id, next); store.update((d) => { d.pads.continuousTranspose[id] = next; }); schedulePersist(); },
-    transposeContinuous: (id, delta) => { const next = clamp(store.get().pads.continuousTranspose[id] + delta, -24, 24); stagePads.setContinuousTranspose(id, next); store.update((d) => { d.pads.continuousTranspose[id] = next; }); schedulePersist(); },
-    triggerDrum: (id) => { void engine.start(); stagePads.triggerDrum(id); },
-    setDrumVolume: (id, value) => { stagePads.setDrumVolume(id, value); store.update((d) => { d.pads.drumVolume[id] = value; }); schedulePersist(); },
-    setDrumPitch: (id, value) => { stagePads.setDrumPitch(id, value); store.update((d) => { d.pads.drumPitch[id] = value; }); schedulePersist(); },
-    setDrumTone: (id, value) => { stagePads.setDrumTone(id, value); store.update((d) => { d.pads.drumTone[id] = value; }); schedulePersist(); },
-    importDrumSample: (id) => { void (async () => { const file = await bridge.pickFile(".mp3,.wav,.ogg,.m4a,audio/*"); if (!file) return; try { await engine.start(); await stagePads.importDrumSample(id, file.bytes); store.update((d) => { d.pads.drumSampleName[id] = file.name.slice(0, 28); }); schedulePersist(); toast(`ÁUDIO CARREGADO: ${file.name}`); } catch (err) { toast(`FALHA NO ÁUDIO: ${err instanceof Error ? err.message : "formato inválido"}`); } })(); },
-    setKit: (kit) => { stagePads.setKit(kit); store.update((d) => { d.pads.kit = kit; }); schedulePersist(); },
-    setBpm: (value) => { stagePads.setBpm(value); store.update((d) => { d.pads.bpm = stagePads.getBpm(); }); schedulePersist(); },
-    tapTempo: () => { const bpm = stagePads.tapTempo(); store.update((d) => { d.pads.bpm = bpm; }); schedulePersist(); },
-    toggleMetronome: () => { const next = !store.get().pads.metronome; stagePads.setMetronome(next); store.update((d) => { d.pads.metronome = next; }); schedulePersist(); },
-    toggleLoop: () => { const next = !store.get().pads.loop; stagePads.setLoop(next, store.get().pads.loopPattern); store.update((d) => { d.pads.loop = next; }); schedulePersist(); },
-    setLoopPattern: (value) => { stagePads.setLoop(store.get().pads.loop, value); store.update((d) => { d.pads.loopPattern = value; }); schedulePersist(); },
-    transport: (action) => { if (action === "start") { void engine.start(); stagePads.start(); } else if (action === "pause") stagePads.pause(); else stagePads.stop(); },
-    setEffects: (patch) => { const next = { ...store.get().pads, ...patch }; stagePads.setEffects({ reverb: next.padReverb, delay: next.padDelay, chorus: next.padChorus, filter: next.padFilter, comp: next.padComp }); store.update((d) => Object.assign(d.pads, patch)); schedulePersist(); },
-  },
+  station,
+  pads: stagePads,
+  exitToKeys: () => store.patchUi({ tab: "KEYS" }),
 };
 const libDeps: LibPanelDeps = {
   actions: {
@@ -1923,6 +1862,9 @@ async function bootEngine(): Promise<void> {
   keyboard.setSplitPoint(store.get().preset.splitPoint);
   keyboard.setRange(store.get().ui.keyboardBase, whiteKeys());
 
+  // A biblioteca já está pronta: sincroniza camadas musicais e samples dos
+  // Drum Pads sem bloquear o carregamento do preset principal.
+  await station.applyAll();
   void midi.init(false);
   store.notifyNow();
 }

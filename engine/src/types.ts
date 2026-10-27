@@ -273,40 +273,123 @@ export interface MasterState {
   fxDb: number;
 }
 
-export type ContinuousPadId = "ambient" | "worship" | "warm" | "strings" | "choir" | "shimmer" | "cinematic";
-export type DrumPadId = "kick" | "snare" | "clap" | "hat" | "cymbal" | "tom" | "shaker" | "perc";
-export type PadMode = "CONTINUOUS" | "DRUMS";
-export type StationPadBank = "AMBIENT" | "WORSHIP" | "CINEMATIC" | "WARM" | "SYNTH";
+/* ------------------------------------------------------------ STATION PADS */
 
-export interface StagePadsState {
-  mode: PadMode;
-  bank: StationPadBank;
-  /** Módulos visíveis no modo de performance, para limpar a tela durante o show. */
-  modules: {
-    continuous: boolean;
-    drums: boolean;
-    clock: boolean;
-    fx: boolean;
-  };
-  /** Presets de acesso imediato atribuídos aos slots do palco. */
-  quickSlots: Array<string | null>;
-  continuousOn: Record<ContinuousPadId, boolean>;
-  continuousVolume: Record<ContinuousPadId, number>;
-  continuousTranspose: Record<ContinuousPadId, number>;
-  drumVolume: Record<DrumPadId, number>;
-  drumPitch: Record<DrumPadId, number>;
-  drumTone: Record<DrumPadId, number>;
-  drumSampleName: Record<DrumPadId, string>;
-  kit: "GOSPEL" | "WORSHIP" | "POP" | "ELECTRONIC";
+/** Sons de bateria/percussão sintetizados de fábrica (por kit). */
+export type DrumSoundId =
+  | "kick" | "snare" | "clap" | "hat" | "openhat" | "cymbal" | "ride" | "tom"
+  | "tomlow" | "shaker" | "perc" | "rim" | "conga" | "tamb" | "snap" | "cowbell";
+export type DrumKitId = "GOSPEL" | "WORSHIP" | "POP" | "ELECTRONIC";
+export type StationTab = "MUSICAL" | "DRUMS";
+/** LATCH: toque liga/desliga · HOLD: soa enquanto pressiona · SOLO: uma tonalidade por vez. */
+export type MusicalPlayMode = "LATCH" | "HOLD" | "SOLO";
+/** OFF: sem MIDI · OCTAVE: 12 notas a partir da nota base · CUSTOM: nota aprendida por bloco. */
+export type MusicalMidiMode = "OFF" | "OCTAVE" | "CUSTOM";
+
+export interface MusicalLayer {
+  id: string;
+  timbreId: string;
+  name: string;
+  volume: number;
+  /** deslocamento de oitava desta camada (-1, 0, +1, +2) */
+  octaveShift: number;
+  on: boolean;
+}
+
+export interface MusicalFxState {
+  /** intensidade/cauda do reverb (tamanho + decaimento) */
+  reverb: number;
+  /** nível do efeito (mix wet) */
+  reverbLevel: number;
+  delay: number;
+  chorus: number;
+  /** filtro passa-baixa 0 (fechado) .. 1 (aberto) */
+  filter: number;
+  comp: number;
+}
+
+export interface MusicalPadsState {
+  layers: MusicalLayer[];
+  /** oitava dos blocos: C{octave}, convenção C4 = MIDI 60 */
+  octave: number;
+  volume: number;
+  noteVolume: number[];
+  colors: string[];
+  activeColor: string;
+  playMode: MusicalPlayMode;
+  attack: number;
+  release: number;
+  fx: MusicalFxState;
+  midiMode: MusicalMidiMode;
+  /** nota MIDI que dispara o bloco C no modo OCTAVE */
+  midiBase: number;
+  midiNotes: Array<number | null>;
+}
+
+export type DrumSource =
+  | { kind: "factory"; sound: DrumSoundId }
+  | { kind: "sample"; sampleId: string; fileName: string; duration: number }
+  | { kind: "empty" };
+
+export interface DrumPadSlot {
+  id: string;
+  name: string;
+  color: string;
+  volume: number;
+  /** afinação em semitons */
+  pitch: number;
+  /** brilho (filtro) 0..1 */
+  tone: number;
+  source: DrumSource;
+  /** função usada pelos loops rítmicos (null = não participa) */
+  role: DrumSoundId | null;
+  midiNote: number | null;
+}
+
+export interface DrumFxState {
+  reverb: number;
+  delay: number;
+  filter: number;
+  comp: number;
+}
+
+export interface DrumPadsState {
+  kit: DrumKitId;
+  volume: number;
+  pads: DrumPadSlot[];
+  /** tamanho dos blocos: L grande · M médio · S compacto */
+  size: "L" | "M" | "S";
+  /** aceita mapa General MIDI no canal 10 */
+  gmChannel10: boolean;
+  fx: DrumFxState;
+}
+
+export interface StationClockState {
   bpm: number;
   metronome: boolean;
   loop: boolean;
-  loopPattern: "GOSPEL" | "WORSHIP" | "POP" | "ELECTRONIC";
-  padReverb: number;
-  padDelay: number;
-  padChorus: number;
-  padFilter: number;
-  padComp: number;
+  loopPattern: DrumKitId;
+}
+
+/** Estado persistente do Station Pads (Musical Pads + Drum Pads + clock). */
+export interface StagePadsState {
+  version: 2;
+  tab: StationTab;
+  musical: MusicalPadsState;
+  drums: DrumPadsState;
+  clock: StationClockState;
+  activeSetId: string | null;
+}
+
+/** Conjunto salvo pelo usuário (Salvar Set). */
+export interface StationSet {
+  id: string;
+  name: string;
+  createdAt: number;
+  updatedAt: number;
+  musical: MusicalPadsState;
+  drums: DrumPadsState;
+  clock: StationClockState;
 }
 
 export interface LibraryEntry {

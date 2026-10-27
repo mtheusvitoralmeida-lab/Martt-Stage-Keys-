@@ -19,6 +19,7 @@ import {
   type StagePadsState,
   type ToneEqState,
 } from "../types";
+import { defaultStationState, migrateStationState } from "../station/logic";
 
 export type TabId = "KEYS" | "MIXER" | "FX" | "SOUND" | "PRESET" | "MIDI" | "ZONES" | "PADS";
 
@@ -140,30 +141,7 @@ export const DEFAULT_MIDI: MidiState = {
   mappings: [],
 };
 
-export const DEFAULT_STAGE_PADS: StagePadsState = {
-  mode: "CONTINUOUS",
-  bank: "AMBIENT",
-  modules: { continuous: true, drums: true, clock: true, fx: true },
-  quickSlots: [null, null, null, null],
-  continuousOn: { ambient: false, worship: false, warm: false, strings: false, choir: false, shimmer: false, cinematic: false },
-  continuousVolume: { ambient: 0.62, worship: 0.58, warm: 0.6, strings: 0.52, choir: 0.45, shimmer: 0.4, cinematic: 0.5 },
-  continuousTranspose: { ambient: 0, worship: 0, warm: 0, strings: 0, choir: 0, shimmer: 0, cinematic: 0 },
-  drumVolume: { kick: 0.82, snare: 0.72, clap: 0.62, hat: 0.52, cymbal: 0.48, tom: 0.58, shaker: 0.45, perc: 0.5 },
-  drumPitch: { kick: 0, snare: 0, clap: 0, hat: 0, cymbal: 0, tom: 0, shaker: 0, perc: 0 },
-  drumTone: { kick: 0.78, snare: 0.72, clap: 0.68, hat: 0.76, cymbal: 0.82, tom: 0.66, shaker: 0.8, perc: 0.7 },
-  drumSampleName: { kick: "Fábrica", snare: "Fábrica", clap: "Fábrica", hat: "Fábrica", cymbal: "Fábrica", tom: "Fábrica", shaker: "Fábrica", perc: "Fábrica" },
-  kit: "GOSPEL",
-  bpm: 78,
-  metronome: false,
-  loop: false,
-  loopPattern: "GOSPEL",
-  padReverb: 0.28,
-  padDelay: 0,
-  padChorus: 0.2,
-  padFilter: 0.82,
-  padComp: 0.22,
-};
-
+export const DEFAULT_STAGE_PADS: StagePadsState = defaultStationState();
 export function defaultParts(): PartState[] {
   return PART_IDS.map((id, i) => ({
     id,
@@ -212,7 +190,7 @@ export function createInitialState(): AppState {
   return {
     preset: createPreset(),
     master: { volumeDb: 0, fxDb: -3 },
-    pads: JSON.parse(JSON.stringify(DEFAULT_STAGE_PADS)) as StagePadsState,
+    pads: defaultStationState(),
     ui: {
       tab: "KEYS",
       keyboardBase: 48,
@@ -242,12 +220,7 @@ export class Store {
     this.state = {
       preset: initial?.preset ?? base.preset,
       master: initial?.master ?? base.master,
-      pads: {
-        ...base.pads,
-        ...(initial?.pads ?? {}),
-        modules: { ...base.pads.modules, ...(initial?.pads?.modules ?? {}) },
-        quickSlots: [...base.pads.quickSlots, ...(initial?.pads?.quickSlots ?? [])].slice(0, 4),
-      },
+      pads: initial?.pads ? migrateStationState(initial.pads) : base.pads,
       ui: { ...base.ui, ...(initial?.ui ?? {}) },
     };
   }

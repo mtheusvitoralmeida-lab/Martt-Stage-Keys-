@@ -24,6 +24,22 @@ import { loadMeterWorklet, METER_PROCESSOR_NAME, type MeterFrame } from "./workl
 
 const MAX_VOICES_PER_PART = 16;
 
+/**
+ * Congela a automação no valor atual. `cancelScheduledValues` sozinho faz o
+ * ganho voltar ao último evento (ex.: 0 durante um ataque longo), gerando
+ * clique; `cancelAndHoldAtTime` mantém a curva contínua.
+ */
+function holdAt(param: AudioParam, time: number): void {
+  const p = param as AudioParam & { cancelAndHoldAtTime?: (t: number) => AudioParam };
+  if (typeof p.cancelAndHoldAtTime === "function") {
+    p.cancelAndHoldAtTime(time);
+    return;
+  }
+  const current = param.value;
+  param.cancelScheduledValues(time);
+  param.setValueAtTime(current, time);
+}
+
 interface VoiceHandle {
   midi: number;
   source: AudioBufferSourceNode;
@@ -31,6 +47,9 @@ interface VoiceHandle {
   modDepth: GainNode;
   env: GainNode;
   filter: BiquadFilterNode;
+  /** ganho final da voz (velocity × nível individual) */
+  level: GainNode;
+  baseGain: number;
   zone: SampleZone;
   startedAt: number;
   releaseAt: number | null;
@@ -38,7 +57,7 @@ interface VoiceHandle {
 }
 
 export interface PartRuntime {
-  id: PartId;
+  id: PartId | "AUX";
   input: GainNode;
   pan: StereoPannerNode;
   analyser: AnalyserNode;
@@ -58,6 +77,11 @@ export interface PartRuntime {
     mid: BiquadFilterNode;
     high: BiquadFilterNode;
   };
+  /** Partes auxiliares (Station Pads): envelope e polifonia próprios. */
+  attackOverride?: number | null;
+  releaseOverride?: number | null;
+  noGlide?: boolean;
+  maxVoices?: number;
 }
 
 export interface EngineOptions {
@@ -114,42 +138,7 @@ export class MarttEngine {
 
     // partes
     for (const id of PART_IDS) {
-      const input = ctx.createGain();
-      const pan = ctx.createStereoPanner();
-      const analyser = ctx.createAnalyser();
-      analyser.fftSize = 1024;
-      const low = ctx.createBiquadFilter();
-      const lowMid = ctx.createBiquadFilter();
-      const mid = ctx.createBiquadFilter();
-      const high = ctx.createBiquadFilter();
-      low.type = "lowshelf";
-      lowMid.type = "peaking";
-      mid.type = "peaking";
-      high.type = "highshelf";
-      input.connect(low);
-      low.connect(lowMid);
-      lowMid.connect(mid);
-      mid.connect(high);
-      high.connect(pan);
-      pan.connect(analyser);
-      pan.connect(this.mixBus);
-      this.parts.set(id, {
-        id,
-        input,
-        pan,
-        analyser,
-        volumeDb: -6,
-        panValue: 0,
-        mute: false,
-        solo: false,
-        octave: 0,
-        transpose: 0,
-        sustain: false,
-        instrument: null,
-        voices: [],
-        lastPitch: null,
-        toneEq: { low, lowMid, mid, high },
-      });
+      this.parts.set(id, this.buildPart(id, this.mixBus, true));
     }
 
     // roteamento principal
@@ -167,6 +156,111 @@ export class MarttEngine {
     this.setMasterVolume(0);
     this.setFxReturn(0);
     this.setFxSend(1);
+  }
+
+  private buildPart(id: PartId | "AUX", destination: AudioNode, withAnalyser: boolean): PartRuntime {
+    const ctx = this.ctx;
+    const input = ctx.createGain();
+    const pan = ctx.createStereoPanner();
+    const analyser = ctx.createAnalyser();
+    analyser.fftSize = 1024;
+    const low = ctx.createBiquadFilter();
+    const lowMid = ctx.createBiquadFilter();
+    const mid = ctx.createBiquadFilter();
+    const high = ctx.createBiquadFilter();
+    low.type = "lowshelf";
+    lowMid.type = "peaking";
+    mid.type = "peaking";
+    high.type = "highshelf";
+    input.connect(low);
+    low.connect(lowMid);
+    lowMid.connect(mid);
+    mid.connect(high);
+    high.connect(pan);
+    if (withAnalyser) pan.connect(analyser);
+    pan.connect(destination);
+    return {
+      id,
+      input,
+      pan,
+      analyser,
+      volumeDb: -6,
+      panValue: 0,
+      mute: false,
+      solo: false,
+      octave: 0,
+      transpose: 0,
+      sustain: false,
+      instrument: null,
+      voices: [],
+      lastPitch: null,
+      toneEq: { low, lowMid, mid, high },
+    };
+  }
+
+  // ------------------------------------------------------- partes auxiliares
+
+  /**
+   * Cria uma parte fora do mixer do teclado (não recebe pitch bend, sustain,
+   * solo ou mute das 8 partes). Usada pelo Station Pads para tocar timbres de
+   * fábrica e SF2 com o mesmo mecanismo de vozes, roteada para o próprio FX.
+   */
+  createAuxPart(destination: AudioNode, maxVoices = 64): PartRuntime {
+    const part = this.buildPart("AUX", destination, false);
+    part.noGlide = true;
+    part.maxVoices = maxVoices;
+    part.attackOverride = 0.5;
+    part.releaseOverride = 2;
+    part.input.gain.value = 1;
+    return part;
+  }
+
+  /** Define o instrumento da parte auxiliar convertendo os buffers antes do toque. */
+  setAuxInstrument(p: PartRuntime, instrument: InstrumentDef | null): void {
+    p.instrument = instrument;
+    if (instrument) for (const zone of instrument.zones) this.audioBuffer(zone.buffer);
+  }
+
+  setAuxGain(p: PartRuntime, gain: number): void {
+    const now = this.ctx.currentTime;
+    p.input.gain.cancelScheduledValues(now);
+    p.input.gain.setTargetAtTime(Math.max(0, Math.min(2, gain)), now, 0.02);
+  }
+
+  setAuxEnvelope(p: PartRuntime, attack: number, release: number): void {
+    p.attackOverride = Math.max(0.002, Math.min(8, attack));
+    p.releaseOverride = Math.max(0.03, Math.min(12, release));
+  }
+
+  /** Toca uma altura absoluta (sem transpose/oitava das partes do teclado). */
+  auxNoteOn(p: PartRuntime, pitch: number, velocity = 127, level = 1, time?: number): boolean {
+    return this.playPitch(p, pitch, velocity, level, time ?? this.ctx.currentTime);
+  }
+
+  auxNoteOff(p: PartRuntime, pitch: number): void {
+    for (const v of [...p.voices]) {
+      if (v.midi !== pitch || v.releaseAt !== null) continue;
+      this.releaseVoice(p, v);
+    }
+  }
+
+  /** Ajusta em tempo real o nível das vozes ativas de uma altura. */
+  auxSetNoteLevel(p: PartRuntime, pitch: number, level: number): void {
+    const now = this.ctx.currentTime;
+    for (const v of p.voices) {
+      if (v.midi !== pitch || v.releaseAt !== null) continue;
+      v.level.gain.setTargetAtTime(v.baseGain * Math.max(0, level), now, 0.03);
+    }
+  }
+
+  auxAllOff(p: PartRuntime, fade = 0.08): void {
+    for (const v of [...p.voices]) this.killVoice(v, fade);
+    p.voices.length = 0;
+  }
+
+  /** Quantidade de vozes ainda soando (inclui caudas de release). */
+  auxVoiceCount(p: PartRuntime): number {
+    return p.voices.length;
   }
 
   /** Inicializa o AudioWorklet (com fallback real) e retoma o contexto. */
@@ -401,9 +495,12 @@ export class MarttEngine {
     const p = this.parts.get(part);
     if (!p || !p.instrument) return;
     const pitch = this.effectiveMidi(part, midi);
-    const t = this.ctx.currentTime;
-    const vel = Math.max(1, Math.min(127, velocity)) / 127;
+    this.playPitch(p, pitch, velocity, 1, this.ctx.currentTime);
+  }
 
+  private playPitch(p: PartRuntime, pitch: number, velocity: number, level: number, t: number): boolean {
+    if (!p.instrument) return false;
+    const vel = Math.max(1, Math.min(127, velocity)) / 127;
     const matching = p.instrument.zones.filter(
       (z) =>
         pitch >= z.keyLow &&
@@ -415,16 +512,20 @@ export class MarttEngine {
       matching.length > 0
         ? matching
         : p.instrument.zones.filter((z) => pitch >= z.keyLow && pitch <= z.keyHigh);
-    if (zones.length === 0) return;
+    if (zones.length === 0) return false;
 
-    for (const zone of zones) this.spawnVoice(p, zone, pitch, vel, t);
+    for (const zone of zones) this.spawnVoice(p, zone, pitch, vel, t, level);
 
     // limite de polifonia por parte
-    while (p.voices.length > MAX_VOICES_PER_PART) {
-      const oldest = p.voices.shift();
-      if (oldest) this.killVoice(oldest, 0.05);
+    const limit = p.maxVoices ?? MAX_VOICES_PER_PART;
+    while (p.voices.length > limit) {
+      // partes auxiliares roubam primeiro uma cauda já liberada, nunca um pad preso
+      const releasedIdx = p.maxVoices ? p.voices.findIndex((v) => v.releaseAt !== null) : -1;
+      const victim = releasedIdx >= 0 ? p.voices.splice(releasedIdx, 1)[0] : p.voices.shift();
+      if (victim) this.killVoice(victim, 0.05);
     }
     p.lastPitch = pitch;
+    return true;
   }
 
   private spawnVoice(
@@ -433,6 +534,7 @@ export class MarttEngine {
     pitch: number,
     vel: number,
     time: number,
+    level = 1,
   ): void {
     const ctx = this.ctx;
     const src = ctx.createBufferSource();
@@ -468,7 +570,8 @@ export class MarttEngine {
     modLfo.connect(modDepth);
     modDepth.connect(src.detune);
     const velGain = Math.pow(vel, 1.35);
-    gain.gain.value = dbToGain(zone.gainDb) * velGain;
+    const baseGain = dbToGain(zone.gainDb) * velGain;
+    gain.gain.value = baseGain * Math.max(0, level);
 
     // Limpeza espectral interna: remove DC/subgrave e respeita o filtro
     // original do SF2 para evitar graves embolados e agudos ásperos.
@@ -482,7 +585,7 @@ export class MarttEngine {
     const rootKey = Number.isFinite(zone.rootKey) ? Math.max(0, Math.min(127, zone.rootKey)) : 60;
     const tuneCents = Number.isFinite(zone.tuneCents) ? zone.tuneCents : 0;
     const rate = Math.max(0.03125, Math.min(32, Math.pow(2, (pitch - rootKey + tuneCents / 100) / 12)));
-    const glide = this.glideEnabled && p.lastPitch !== null && p.lastPitch !== pitch;
+    const glide = !p.noGlide && this.glideEnabled && p.lastPitch !== null && p.lastPitch !== pitch;
     if (glide && this.glideTime > 0.001) {
       const fromRate = Math.max(0.03125, Math.min(32, Math.pow(2, (p.lastPitch! - rootKey + tuneCents / 100) / 12)));
       src.playbackRate.setValueAtTime(fromRate, time);
@@ -493,10 +596,12 @@ export class MarttEngine {
 
     // SF2s podem trazer ataques longos; limitamos apenas a entrada para a
     // primeira amostra soar imediatamente, preservando hold/decay/release.
-    const a = Math.min(0.008, Math.max(0.001, zone.attack));
-    const h = Math.max(0, zone.hold);
+    // Partes auxiliares (pads) usam o ataque configurado pelo músico.
+    const aux = p.attackOverride !== undefined && p.attackOverride !== null;
+    const a = aux ? p.attackOverride! : Math.min(0.008, Math.max(0.001, zone.attack));
+    const h = aux ? 0 : Math.max(0, zone.hold);
     const d = Math.max(0.001, zone.decay);
-    const s = Math.max(0, Math.min(1, zone.sustain));
+    const s = aux ? Math.max(0.35, Math.min(1, zone.sustain)) : Math.max(0, Math.min(1, zone.sustain));
     env.gain.cancelScheduledValues(time);
     env.gain.setValueAtTime(0, time);
     env.gain.linearRampToValueAtTime(1, time + a);
@@ -514,6 +619,8 @@ export class MarttEngine {
       modDepth,
       env,
       filter,
+      level: gain,
+      baseGain,
       zone,
       startedAt: time,
       releaseAt: null,
@@ -536,10 +643,10 @@ export class MarttEngine {
   }
 
   private releaseVoice(p: PartRuntime, v: VoiceHandle): void {
-    const rel = Math.max(0.02, v.zone.release);
+    const rel = Math.max(0.02, p.releaseOverride ?? v.zone.release);
     const now = this.ctx.currentTime;
     try {
-      v.env.gain.cancelScheduledValues(now);
+      holdAt(v.env.gain, now);
       v.env.gain.setTargetAtTime(0, now, rel / 3);
       v.source.stop(now + rel * 3);
       v.modLfo.stop(now + rel * 3);
@@ -559,7 +666,7 @@ export class MarttEngine {
   private killVoice(v: VoiceHandle, fade = 0.05): void {
     const now = this.ctx.currentTime;
     try {
-      v.env.gain.cancelScheduledValues(now);
+      holdAt(v.env.gain, now);
       v.env.gain.setTargetAtTime(0, now, fade / 3);
       v.source.stop(now + fade * 2);
       v.modLfo.stop(now + fade * 2);
