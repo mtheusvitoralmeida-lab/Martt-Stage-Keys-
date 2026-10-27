@@ -191,6 +191,12 @@ export function buildStagePadsPanel(deps: StagePadsPanelDeps): Panel {
   brand.appendChild(brandText);
   header.appendChild(brand);
   const headActions = h("div", "st-head-actions");
+  const soundsBtn = btn("♫", "st-icon st-sounds", () => (lastState.tab === "DRUMS" ? openDrumLibrary() : openTimbrePicker(0)));
+  soundsBtn.title = "Abrir biblioteca de sons";
+  soundsBtn.setAttribute("aria-label", soundsBtn.title);
+  const mixerBtn = btn("≋", "st-icon st-mixer", () => openLayers());
+  mixerBtn.title = "Abrir mixer de camadas";
+  mixerBtn.setAttribute("aria-label", mixerBtn.title);
   const editBtn = btn("✎", "st-icon", () => {
     editMode = !editMode;
     el.classList.toggle("editing", editMode);
@@ -207,7 +213,7 @@ export function buildStagePadsPanel(deps: StagePadsPanelDeps): Panel {
   const gearBtn = btn("⚙", "st-icon st-gear", () => openSettings());
   gearBtn.title = "Configurações do Station Pads";
   gearBtn.setAttribute("aria-label", gearBtn.title);
-  headActions.append(editBtn, keysBtn, gearBtn);
+  headActions.append(soundsBtn, mixerBtn, editBtn, keysBtn, gearBtn);
   header.appendChild(headActions);
   el.appendChild(header);
 
@@ -249,7 +255,7 @@ export function buildStagePadsPanel(deps: StagePadsPanelDeps): Panel {
   timbreChip.addEventListener("click", () => openLayers());
   const timbreName = h("span", "st-timbre-name", "");
   const timbreStatus = h("span", "st-timbre-status", "");
-  timbreChip.append(h("span", "st-timbre-kicker", "TIMBRE"), timbreName, timbreStatus);
+  timbreChip.append(h("span", "st-timbre-kicker", "PAD ATIVO"), timbreName, timbreStatus);
   const pickBtn = btn("Selecionar Timbre", "st-primary st-pick", () => openTimbrePicker(0));
   const stopMusical = btn("■", "st-stop", () => station.stopAllMusical());
   stopMusical.title = "Desligar todos os blocos";
