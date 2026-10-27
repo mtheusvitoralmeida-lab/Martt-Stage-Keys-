@@ -61,7 +61,7 @@ import {
   buildZonesPanel,
   type LibPanelDeps,
 } from "./ui/panels-lib";
-import { buildStagePadsPanel, type StagePadsPanelDeps } from "./ui/panel-stage-pads";
+import { buildStagePadsPanel, createStationLogo, type StagePadsPanelDeps } from "./ui/panel-stage-pads";
 
 const bridge = new HostBridge();
 const engine = new MarttEngine();
@@ -1257,7 +1257,6 @@ const libDeps: LibPanelDeps = {
 /** ------------------------------------------------------------ shell da UI */
 
 const TAB_LABELS: { id: TabId; label: string }[] = [
-  { id: "PADS", label: "STATION PADS" },
   { id: "MIXER", label: "MIXER" },
   { id: "SOUND", label: "SOUND" },
   { id: "PRESET", label: "PRESET" },
@@ -1378,6 +1377,8 @@ stationShortcutButton = h("button", "station-quick", "STATION") as HTMLButtonEle
 stationShortcutButton.type = "button";
 stationShortcutButton.title = "Abrir Station Pads · atalho P";
 stationShortcutButton.setAttribute("aria-label", "Abrir Station Pads");
+stationShortcutButton.appendChild(createStationLogo());
+stationShortcutButton.appendChild(h("span", "station-quick-label", "STATION"));
 stationShortcutButton.addEventListener("click", () => store.patchUi({ tab: "PADS" }));
 const resetButton = h("button", "reset-btn", "RESET") as HTMLButtonElement;
 resetButton.type = "button";
@@ -1420,8 +1421,20 @@ const panels: Record<TabId, Panel> = {
 
 for (const [id, panel] of Object.entries(panels)) {
   panel.el.dataset.panel = id;
-  workspace.appendChild(panel.el);
+  if (id !== "PADS") workspace.appendChild(panel.el);
 }
+const stationScreen = h("section", "station-screen");
+const stationScreenHeader = h("header", "station-screen-header");
+const stationScreenBrand = h("div", "station-screen-brand");
+stationScreenBrand.appendChild(createStationLogo());
+stationScreenBrand.appendChild(h("div", "station-screen-title", "STATION PADS"));
+stationScreenBrand.appendChild(h("div", "station-screen-subtitle", "AMBIENT · DRUMS · PERFORMANCE"));
+const stationBackButton = h("button", "station-screen-back", "← MARTT STAGE KEYS") as HTMLButtonElement;
+stationBackButton.type = "button";
+stationBackButton.title = "Voltar ao ambiente principal do teclado";
+stationBackButton.addEventListener("click", () => store.patchUi({ tab: "KEYS" }));
+stationScreenHeader.append(stationScreenBrand, stationBackButton);
+stationScreen.append(stationScreenHeader, panels.PADS.el);
 applyLayoutPreset(layoutPreset);
 
 const designOverlay = h("div", "design-overlay");
@@ -1667,6 +1680,7 @@ keyboardFooter.appendChild(keyboardStage);
 app.appendChild(topbar);
 app.appendChild(tabbar);
 app.appendChild(workspace);
+app.appendChild(stationScreen);
 app.appendChild(keyboardFooter);
 
 const screenModeDock = h("div", "screen-mode-dock");
@@ -1902,6 +1916,8 @@ function updateKbdRange(): void {
 store.subscribe((state) => {
   for (const [id, b] of tabButtons) b.classList.toggle("on", state.ui.tab === id);
   stationShortcutButton?.classList.toggle("on", state.ui.tab === "PADS");
+  app.classList.toggle("station-mode", state.ui.tab === "PADS");
+  stationScreen.classList.toggle("open", state.ui.tab === "PADS");
   const liveLayout = state.ui.tab === "KEYS" || state.ui.tab === "MIXER" || state.ui.tab === "FX";
   workspace.classList.toggle("live-layout", liveLayout);
   for (const [id, panel] of Object.entries(panels)) {

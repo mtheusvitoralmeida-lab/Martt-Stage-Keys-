@@ -152,7 +152,7 @@ const pct = (v: number) => `${Math.round(v * 100)}%`;
 const secs = (v: number) => (v < 1 ? `${Math.round(v * 1000)} ms` : `${v.toFixed(1)} s`);
 const hz = (v: number) => `${Math.round(300 * Math.pow(60, v))} Hz`;
 
-function stationLogo(): SVGSVGElement {
+export function createStationLogo(): SVGSVGElement {
   const ns = "http://www.w3.org/2000/svg";
   const s = document.createElementNS(ns, "svg");
   s.setAttribute("viewBox", "0 0 32 32");
@@ -184,7 +184,7 @@ export function buildStagePadsPanel(deps: StagePadsPanelDeps): Panel {
   /* ---------------- cabeçalho */
   const header = h("header", "st-header");
   const brand = h("div", "st-brand");
-  brand.appendChild(stationLogo());
+  brand.appendChild(createStationLogo());
   const brandText = h("div", "st-brand-text");
   brandText.appendChild(h("div", "st-brand-name", "Station Pads"));
   brandText.appendChild(h("div", "st-brand-sub", "MARTT STAGE KEYS"));
