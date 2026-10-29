@@ -3126,3 +3126,40 @@ body.learning .btn {
     background: linear-gradient(transparent, #06150b 32%);
   }
 }
+
+/* ================================================================
+   WAVE-3 · editor sintetizador independente / StageLab
+   ================================================================ */
+.panel-wave3 { min-height:100%; padding:14px; color:#eaf5ff; background:linear-gradient(155deg,#071a31 0%,#0b2a50 48%,#061120 100%); border:1px solid #1c5286; border-radius:18px; box-shadow:inset 0 1px 0 rgba(255,255,255,.06),0 18px 55px rgba(0,0,0,.28); }
+.wave3-header { display:flex; gap:12px; align-items:center; padding:10px 12px 14px; border-bottom:1px solid rgba(108,180,255,.22); }
+.wave3-close { width:42px; height:42px; border:0; border-radius:12px; background:#061326; color:#d8edff; font-size:27px; cursor:pointer; }
+.wave3-title { flex:1; min-width:0; display:flex; flex-direction:column; gap:2px; }
+.wave3-eyebrow { color:#61b8ff; font:700 10px/1.1 ui-monospace,monospace; letter-spacing:.12em; }
+.wave3-name { font:800 25px/1.1 system-ui,sans-serif; letter-spacing:.04em; }
+.wave3-channel { color:#7be993; font:700 12px/1.2 ui-monospace,monospace; }
+.wave3-actions { display:flex; gap:8px; align-items:center; flex-wrap:wrap; justify-content:flex-end; }
+.wave3-actions button,.wave3-preset { min-height:36px; border:1px solid #2c6598; border-radius:10px; padding:0 11px; background:#071a31; color:#dcefff; font:700 11px ui-monospace,monospace; cursor:pointer; }
+.wave3-enable.on { background:#8bf28d; color:#06210c; border-color:#b7ffc1; box-shadow:0 0 18px rgba(94,255,127,.3); }
+.wave3-save { background:#164d7b !important; }
+.wave3-scope { position:relative; margin:12px 0; min-height:74px; padding:10px 12px; overflow:hidden; border:1px solid #276296; border-radius:12px; background:rgba(2,12,25,.75); }
+.wave3-scope-label { position:absolute; z-index:1; color:#80e6a0; font:700 10px ui-monospace,monospace; letter-spacing:.1em; }
+.wave3-scope-svg { width:100%; height:64px; opacity:.9; }
+.wave3-scope-path { fill:none; stroke:#43d8ff; stroke-width:2; stroke-dasharray:12 6; }
+.wave3-body { display:flex; flex-direction:column; gap:10px; }
+.wave3-osc-grid { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:10px; }
+.wave3-section { min-width:0; padding:11px 10px 10px; border:1px solid #245887; border-radius:13px; background:linear-gradient(145deg,rgba(28,77,126,.86),rgba(7,27,53,.9)); box-shadow:inset 0 1px 0 rgba(255,255,255,.04); }
+.wave3-section:nth-child(3n+2) { border-top-color:#ec4eaf; }
+.wave3-section:nth-child(3n+3) { border-top-color:#f3b540; }
+.wave3-section-title { color:#c9e8ff; font:800 12px ui-monospace,monospace; letter-spacing:.08em; }
+.wave3-section-subtitle { color:#86a6c0; font:600 9px ui-monospace,monospace; margin-top:3px; }
+.wave3-osc-top { display:flex; gap:8px; margin:10px 0 2px; }
+.wave3-power { width:38px; border:1px solid #43d8ff; border-radius:9px; background:#061326; color:#4fe3ff; font-size:19px; cursor:pointer; }
+.wave3-waveform { flex:1; min-width:0; border:1px solid #2d6798; border-radius:9px; background:#061326; color:#d8edff; padding:0 8px; font-weight:700; }
+.wave3-knob-row { display:flex; justify-content:space-around; align-items:flex-start; gap:4px; flex-wrap:wrap; }
+.wave3-lower-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; }
+.wave3-lower-grid .knob { transform:scale(.88); transform-origin:top center; margin-bottom:-7px; }
+@media (max-width:900px) { .wave3-header { align-items:flex-start; flex-wrap:wrap; } .wave3-actions { width:100%; justify-content:flex-start; } .wave3-osc-grid,.wave3-lower-grid { grid-template-columns:1fr; } }
+@media (max-width:560px) { .panel-wave3 { padding:8px; border-radius:12px; } .wave3-name { font-size:20px; } .wave3-actions button,.wave3-preset { min-height:34px; font-size:10px; } .wave3-scope { min-height:58px; } .wave3-scope-svg { height:48px; } }
+.wave3-quick { min-height:32px; padding:0 10px; border:1px solid #2f6fa3; border-radius:8px; background:#071a31; color:#75cfff; font:800 10px ui-monospace,monospace; letter-spacing:.06em; cursor:pointer; }
+.wave3-quick.on { color:#06131f; background:#7ee6ff; border-color:#a7efff; box-shadow:0 0 14px rgba(67,216,255,.3); }
+@media (max-width:560px) { .wave3-quick { width:40px; padding:0; font-size:8px; } }

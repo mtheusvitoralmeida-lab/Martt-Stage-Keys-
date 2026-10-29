@@ -6,6 +6,7 @@
 
 import { HostBridge } from "./bridge";
 import { MarttEngine } from "./audio/engine";
+import { DEFAULT_WAVE3_STATE, Wave3Engine, type Wave3State } from "./audio/wave3";
 import { StagePadsEngine } from "./audio/stage-pads";
 import { StationController } from "./station/controller";
 import { identifyChord } from "./audio/chords";
@@ -62,12 +63,14 @@ import {
   type LibPanelDeps,
 } from "./ui/panels-lib";
 import { buildStagePadsPanel, createStationLogo, type StagePadsPanelDeps } from "./ui/panel-stage-pads";
+import { buildWave3Panel, type Wave3PanelDeps } from "./ui/panel-wave3";
 
 const bridge = new HostBridge();
 const engine = new MarttEngine();
 const stagePads = new StagePadsEngine(engine, engine.auxInput);
 const library = new Library();
 const store = new Store();
+const wave3 = new Wave3Engine(engine.ctx, engine.auxInput, store.get().wave3);
 /** Station Pads: Musical Pads (12 blocos cromáticos) + Drum Pads + clock. */
 const station = new StationController({
   store,
@@ -278,6 +281,7 @@ function routeNoteOn(midi: number, velocity: number): void {
   activeNotes.add(midi);
   keyboard.highlight(midi, true);
   const state = store.get();
+  wave3.noteOn(midi, velocity);
   const parts: PartId[] = [];
   for (const part of state.preset.parts) {
     if (!part.instrumentId) continue;
@@ -291,6 +295,7 @@ function routeNoteOn(midi: number, velocity: number): void {
 }
 
 function routeNoteOff(midi: number): void {
+  wave3.noteOff(midi);
   keyboard.highlight(midi, false);
   const parts = activeRouting.get(midi);
   if (parts) {
@@ -371,6 +376,7 @@ function handleMidiEvent(ev: MidiEvent, device: string): void {
     case "pitchbend":
       pitchBendValue = clamp(ev.bend, -1, 1);
       engine.applyPitchBend(pitchBendValue * 2);
+      wave3.setPitchBend(pitchBendValue);
       if (pitchBendControl) pitchBendControl.value = String(pitchBendValue);
       if (pitchBendReadout) pitchBendReadout.textContent = `${pitchBendValue >= 0 ? "+" : ""}${Math.round(pitchBendValue * 100)}%`;
       break;
@@ -418,6 +424,7 @@ function handleCc(cc: number, value: number): void {
     case 1: // modulação -> brilho
       modValue = v;
       engine.applyModulation(v);
+      wave3.setModulation(v);
       if (modulationControl) modulationControl.value = String(modValue);
       if (modulationReadout) modulationReadout.textContent = `${Math.round(modValue * 100)}%`;
       break;
@@ -673,6 +680,7 @@ function resetToDefaults(): void {
   // O Station Pads é silenciado, mas seus blocos/MP3/sets do usuário são
   // preservados (ele tem o próprio "Restaurar Station Pads" com confirmação).
   stagePads.panic();
+  wave3.allNotesOff();
   if (store.get().pads.clock.loop) station.toggleLoop();
   if (store.get().pads.clock.metronome) station.toggleMetronome();
   sceneTheme = "green";
@@ -699,6 +707,7 @@ function resetToDefaults(): void {
   const factory = JSON.parse(JSON.stringify(FACTORY_PRESETS[0])) as PresetData;
   store.update((draft) => {
     draft.preset = factory;
+    draft.wave3 = JSON.parse(JSON.stringify(DEFAULT_WAVE3_STATE)) as Wave3State;
     draft.master.volumeDb = 0;
     draft.master.fxDb = -3;
     draft.ui.keyboardBase = 48;
@@ -715,6 +724,7 @@ function resetToDefaults(): void {
       level: 0,
     };
   });
+  wave3.applyState(store.get().wave3);
   keyboard.setSplitPoint(factory.splitPoint);
   keyboard.setRange(48, whiteKeys());
   void applyPresetToEngine(factory, true).then(() => {
@@ -1178,6 +1188,17 @@ const stagePadsPanelDeps: StagePadsPanelDeps = {
   pads: stagePads,
   exitToKeys: () => store.patchUi({ tab: "KEYS" }),
 };
+const wave3PanelDeps: Wave3PanelDeps = {
+  wave: wave3,
+  getState: () => store.get().wave3,
+  update: (mutate) => {
+    store.update((draft) => mutate(draft.wave3));
+    wave3.applyState(store.get().wave3);
+    void bridge.mirrorSave("martt.wave3.v1", JSON.stringify(store.get().wave3));
+  },
+  setTab: (tab) => store.patchUi({ tab }),
+  toast,
+};
 const libDeps: LibPanelDeps = {
   actions: {
     assignInstrument: (id) => void assignInstrument(id),
@@ -1257,6 +1278,7 @@ const libDeps: LibPanelDeps = {
 /** ------------------------------------------------------------ shell da UI */
 
 const TAB_LABELS: { id: TabId; label: string }[] = [
+  { id: "WAVE3", label: "WAVE-3" },
   { id: "MIXER", label: "MIXER" },
   { id: "SOUND", label: "SOUND" },
   { id: "PRESET", label: "PRESET" },
@@ -1278,9 +1300,9 @@ const SCENE_THEME_LABELS: Record<SceneTheme, string> = {
 };
 type LayoutPreset = "LIVE" | "FX" | "STUDIO";
 const LAYOUT_PRESETS: Record<LayoutPreset, TabId[]> = {
-  LIVE: ["KEYS", "PADS", "MIXER", "FX", "SOUND", "PRESET", "MIDI", "ZONES"],
-  FX: ["PADS", "FX", "SOUND", "PRESET", "MIXER", "KEYS", "MIDI", "ZONES"],
-  STUDIO: ["PADS", "SOUND", "FX", "KEYS", "MIXER", "PRESET", "MIDI", "ZONES"],
+  LIVE: ["KEYS", "WAVE3", "PADS", "MIXER", "FX", "SOUND", "PRESET", "MIDI", "ZONES"],
+  FX: ["WAVE3", "PADS", "FX", "SOUND", "PRESET", "MIXER", "KEYS", "MIDI", "ZONES"],
+  STUDIO: ["WAVE3", "PADS", "SOUND", "FX", "KEYS", "MIXER", "PRESET", "MIDI", "ZONES"],
 };
 let layoutPreset: LayoutPreset = "LIVE";
 try {
@@ -1380,6 +1402,10 @@ stationShortcutButton.setAttribute("aria-label", "Abrir Station Pads");
 stationShortcutButton.appendChild(createStationLogo());
 stationShortcutButton.appendChild(h("span", "station-quick-label", "STATION"));
 stationShortcutButton.addEventListener("click", () => store.patchUi({ tab: "PADS" }));
+const wave3ShortcutButton = h("button", "wave3-quick", "WAVE-3") as HTMLButtonElement;
+wave3ShortcutButton.type = "button";
+wave3ShortcutButton.title = "Abrir o sintetizador Wave-3";
+wave3ShortcutButton.addEventListener("click", () => store.patchUi({ tab: "WAVE3" }));
 const resetButton = h("button", "reset-btn", "RESET") as HTMLButtonElement;
 resetButton.type = "button";
 resetButton.title = "Restaurar o preset, mixer, efeitos, MIDI e oitava padrão";
@@ -1389,6 +1415,7 @@ statusRow.appendChild(languageSelect);
 statusRow.appendChild(sceneThemeButton);
 statusRow.appendChild(designButton);
 statusRow.appendChild(stationShortcutButton);
+statusRow.appendChild(wave3ShortcutButton);
 statusRow.appendChild(chipAudio);
 statusRow.appendChild(chipMidi);
 statusRow.appendChild(chipLat);
@@ -1411,6 +1438,7 @@ const workspace = h("main", "workspace");
 const panels: Record<TabId, Panel> = {
   KEYS: buildKeysPanel(panelDeps),
   PADS: buildStagePadsPanel(stagePadsPanelDeps),
+  WAVE3: buildWave3Panel(wave3PanelDeps),
   MIXER: buildMixerPanel(panelDeps),
   FX: buildFxPanel(panelDeps),
   SOUND: buildSoundPanel(libDeps),
@@ -1806,6 +1834,16 @@ async function powerOn(): Promise<void> {
 
 async function bootEngine(): Promise<void> {
   const info = await engine.start();
+  try {
+    const raw = localStorage.getItem("martt.wave3.v1");
+    if (raw) {
+      const saved = JSON.parse(raw) as Wave3State;
+      store.update((draft) => { draft.wave3 = saved; });
+      wave3.applyState(saved);
+    }
+  } catch {
+    /* preset Wave-3 opcional; mantém Init Synth se o armazenamento estiver inválido */
+  }
   chipAudio.classList.add("ok");
   chipAudio.textContent = info.worklet ? "AUDIO · WORKLET" : "AUDIO · ANALYSER";
   chipLat.textContent = `${info.latency} ms · ${info.sampleRate} Hz`;
@@ -1916,6 +1954,7 @@ function updateKbdRange(): void {
 store.subscribe((state) => {
   for (const [id, b] of tabButtons) b.classList.toggle("on", state.ui.tab === id);
   stationShortcutButton?.classList.toggle("on", state.ui.tab === "PADS");
+  wave3ShortcutButton.classList.toggle("on", state.ui.tab === "WAVE3");
   app.classList.toggle("station-mode", state.ui.tab === "PADS");
   stationScreen.classList.toggle("open", state.ui.tab === "PADS");
   const liveLayout = state.ui.tab === "KEYS" || state.ui.tab === "MIXER" || state.ui.tab === "FX";

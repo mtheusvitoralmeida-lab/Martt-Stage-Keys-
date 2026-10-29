@@ -20,8 +20,9 @@ import {
   type ToneEqState,
 } from "../types";
 import { defaultStationState, migrateStationState } from "../station/logic";
+import { DEFAULT_WAVE3_STATE, type Wave3State } from "../audio/wave3";
 
-export type TabId = "KEYS" | "MIXER" | "FX" | "SOUND" | "PRESET" | "MIDI" | "ZONES" | "PADS";
+export type TabId = "KEYS" | "MIXER" | "FX" | "SOUND" | "PRESET" | "MIDI" | "ZONES" | "PADS" | "WAVE3";
 
 export interface NoteDetectUi {
   running: boolean;
@@ -64,6 +65,7 @@ export interface AppState {
   preset: PresetData;
   master: MasterState;
   pads: StagePadsState;
+  wave3: Wave3State;
   ui: UiState;
 }
 
@@ -191,6 +193,7 @@ export function createInitialState(): AppState {
     preset: createPreset(),
     master: { volumeDb: 0, fxDb: -3 },
     pads: defaultStationState(),
+    wave3: structuredClone(DEFAULT_WAVE3_STATE),
     ui: {
       tab: "KEYS",
       keyboardBase: 48,
@@ -221,6 +224,7 @@ export class Store {
       preset: initial?.preset ?? base.preset,
       master: initial?.master ?? base.master,
       pads: initial?.pads ? migrateStationState(initial.pads) : base.pads,
+      wave3: initial?.wave3 ? structuredClone(initial.wave3) : structuredClone(base.wave3),
       ui: { ...base.ui, ...(initial?.ui ?? {}) },
     };
   }
