@@ -97,7 +97,6 @@ export class StagePadsEngine {
   private kit: DrumKitId = "GOSPEL";
   private readonly samples = new Map<string, AudioBuffer>();
   private readonly drumVoices = new Set<DrumVoice>();
-  private readonly longVoices = new Map<string, DrumVoice>();
   private openHat: DrumVoice | null = null;
   private previewVoice: DrumVoice | null = null;
   private readonly hitListeners = new Set<(padId: string) => void>();
@@ -445,18 +444,12 @@ export class StagePadsEngine {
     const buffer = this.bufferFor(slot);
     if (!buffer) return false;
     const when = Math.max(time, this.ctx.currentTime);
-    // áudios longos (> 2 s) reiniciam ao tocar de novo em vez de empilhar
-    if (buffer.duration > 2) {
-      const prev = this.longVoices.get(slot.id);
-      if (prev) this.fadeVoice(prev, when, 0.02);
-    }
     const role = slot.role ?? (slot.source.kind === "factory" ? slot.source.sound : null);
     if (role === "hat" && this.openHat) {
       this.fadeVoice(this.openHat, when, 0.025);
       this.openHat = null;
     }
     const voice = this.playBuffer(buffer, slot.volume * Math.max(0.05, Math.min(1, velocity)), slot.pitch, slot.tone, when, slot.reverb);
-    if (buffer.duration > 2) this.longVoices.set(slot.id, voice);
     if (role === "openhat") this.openHat = voice;
     const delayMs = (when - this.ctx.currentTime) * 1000;
     const emit = () => {
@@ -481,7 +474,6 @@ export class StagePadsEngine {
   stopAllDrums(): void {
     const now = this.ctx.currentTime;
     for (const v of this.drumVoices) this.fadeVoice(v, now, 0.06);
-    this.longVoices.clear();
     this.openHat = null;
   }
 

@@ -366,12 +366,10 @@ export function buildStagePadsPanel(deps: StagePadsPanelDeps): Panel {
         /* sem captura */
       }
       pointers.add(ev.pointerId);
-      station.padPress(i);
       editTimers.set(ev.pointerId, window.setTimeout(() => {
         editTimers.delete(ev.pointerId);
         if (pointers.has(ev.pointerId)) {
           longPressed.add(ev.pointerId);
-          station.cancelPad(i);
           openBlockEditor(i);
         }
       }, 700));
@@ -382,7 +380,10 @@ export function buildStagePadsPanel(deps: StagePadsPanelDeps): Panel {
       const timer = editTimers.get(ev.pointerId);
       if (timer !== undefined) window.clearTimeout(timer);
       editTimers.delete(ev.pointerId);
-      if (!wasLongPress) station.padRelease(i);
+      if (!wasLongPress) {
+        station.padPress(i);
+        station.padRelease(i);
+      }
     };
     b.addEventListener("pointerup", end);
     b.addEventListener("pointercancel", end);
@@ -477,6 +478,8 @@ export function buildStagePadsPanel(deps: StagePadsPanelDeps): Panel {
 
   function bindDrum(b: HTMLButtonElement, id: string): void {
     let timer: number | null = null;
+    let pressed = false;
+    let longPressed = false;
     b.addEventListener("pointerdown", (ev) => {
       if (ev.button > 0) return;
       ev.preventDefault();
@@ -484,19 +487,31 @@ export function buildStagePadsPanel(deps: StagePadsPanelDeps): Panel {
         openDrumEditor(id);
         return;
       }
-      station.hitDrum(id, 1);
+      try {
+        b.setPointerCapture(ev.pointerId);
+      } catch {
+        /* sem captura */
+      }
+      pressed = true;
+      longPressed = false;
       timer = window.setTimeout(() => {
         timer = null;
-        openDrumEditor(id);
+        if (pressed) {
+          longPressed = true;
+          openDrumEditor(id);
+        }
       }, 700);
     });
-    const cancel = () => {
+    const end = () => {
       if (timer !== null) window.clearTimeout(timer);
       timer = null;
+      if (pressed && !longPressed) station.hitDrum(id, 1);
+      pressed = false;
+      longPressed = false;
     };
-    b.addEventListener("pointerup", cancel);
-    b.addEventListener("pointercancel", cancel);
-    b.addEventListener("pointerleave", cancel);
+    b.addEventListener("pointerup", end);
+    b.addEventListener("pointercancel", end);
+    b.addEventListener("lostpointercapture", end);
     b.addEventListener("contextmenu", (ev) => ev.preventDefault());
     b.addEventListener("keydown", (ev) => {
       if ((ev.key === "Enter" || ev.key === " ") && !ev.repeat) {
@@ -1034,7 +1049,7 @@ export function buildStagePadsPanel(deps: StagePadsPanelDeps): Panel {
 
   function openDrumLibrary(): void {
     openSheet("Biblioteca de sons · Drum Pads", (body) => {
-      body.appendChild(h("div", "st-section-copy", "Toque para ouvir. “+ Grade” cria um bloco com o som no kit atual. Para usar seus próprios sons: + Adicionar Drum Pad › Importar MP3."));
+      body.appendChild(h("div", "st-section-copy", "Toque para ouvir. “+ Grade” cria um bloco com o som no kit atual. Para usar seus próprios sons: + Adicionar Drum Pad › Importar áudio."));
       const kitRow = chips<DrumKitId>(DRUM_KITS.map((k) => ({ value: k, label: DRUM_KIT_LABELS[k] })), station.state.drums.kit, (k) => {
         station.setKit(k);
         kitRow.set(k);
@@ -1087,16 +1102,16 @@ export function buildStagePadsPanel(deps: StagePadsPanelDeps): Panel {
         else if (draft.source.kind === "sample")
           fileStatus.textContent = station.runtime.missingSamples.has(draft.id ?? "")
             ? `⚠ ${draft.source.fileName} não está mais no aparelho. Importe o arquivo de novo.`
-            : `MP3: ${draft.source.fileName} · ${draft.source.duration.toFixed(2)} s`;
+            : `Áudio: ${draft.source.fileName} · ${draft.source.duration.toFixed(2)} s`;
         else if (draft.source.kind === "factory") fileStatus.textContent = `Som de fábrica: ${DRUM_SOUND_LABELS[draft.source.sound]} (kit ${DRUM_KIT_LABELS[station.state.drums.kit]})`;
         else fileStatus.textContent = "Nenhum som escolhido ainda.";
       };
-      const importBtn = btn(slot?.source.kind === "sample" ? "Substituir arquivo MP3" : "Importar MP3", "st-primary st-wide", async () => {
+      const importBtn = btn(slot?.source.kind === "sample" ? "Substituir arquivo" : "Importar áudio", "st-primary st-wide", async () => {
         importBtn.disabled = true;
         importBtn.textContent = "Lendo arquivo…";
         const res = await station.importAudio();
         importBtn.disabled = false;
-        importBtn.textContent = "Importar outro MP3";
+        importBtn.textContent = "Importar outro áudio";
         if (!res) return;
         if ("error" in res) {
           fileStatus.textContent = `✕ ${res.error} Nada foi associado ao bloco.`;
