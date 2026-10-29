@@ -3053,3 +3053,76 @@ body.learning .btn {
   .station-screen-header { align-items: flex-start; }
   .station-screen-back { font-size: 9px; padding: 8px; }
 }
+
+/* Station Pads PadLab: identidade móvel verde/preto da referência enviada. */
+@media (max-width: 640px) {
+  .panel-station {
+    background: linear-gradient(165deg, #06150b 0%, #071b0d 52%, #020604 100%);
+    color: #e7f5ea;
+  }
+  .panel-station .st-header {
+    border-color: #1d5930;
+    background: linear-gradient(135deg, #0b2414, #06100a);
+  }
+  .panel-station .st-brand-name { color: #effff2; }
+  .panel-station .st-brand-sub { color: #87a891; }
+  .panel-station .st-icon {
+    border-color: #28583a;
+    background: #08190d;
+    color: #c4f5ce;
+  }
+  .panel-station .st-bank-nav,
+  .panel-station .st-quick {
+    border-color: #1d4d2b;
+    background: rgba(5, 19, 9, .92);
+  }
+  .panel-station .st-bank-label { color: #82a88b; }
+  .panel-station .st-bank-btn {
+    border-color: #28583a;
+    background: #0b2112;
+    color: #b5d9bc;
+  }
+  .panel-station .st-bank-btn.on {
+    color: #061006;
+    background: #39ff14;
+    border-color: #8aff78;
+    box-shadow: 0 0 14px rgba(57,255,20,.24);
+  }
+  .panel-station .st-grid-musical {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 7px;
+  }
+  .panel-station .st-grid-drums {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 6px;
+  }
+  .panel-station .mpad {
+    min-height: 82px;
+    border-color: #1f4f2d;
+    background: linear-gradient(155deg, #102b19, #07150b);
+    color: #effff2;
+  }
+  .panel-station .mpad.sharp {
+    background: linear-gradient(155deg, #0a2111, #040b06);
+    border-color: #173d23;
+  }
+  .panel-station .mpad.active {
+    background: linear-gradient(155deg, #66e979, #1ba844);
+    border-color: #9cffaa;
+    box-shadow: 0 0 20px rgba(57,255,20,.42);
+  }
+  .panel-station .dpad {
+    min-height: 64px;
+    border-color: #60451f;
+    background: linear-gradient(155deg, #2a1d0b, #120b04);
+    color: #ffecc3;
+  }
+  .panel-station .dpad.hit {
+    background: linear-gradient(155deg, #ffd166, #e38b18);
+    border-color: #ffe8a6;
+    box-shadow: 0 0 16px rgba(255,177,44,.48);
+  }
+  .panel-station .st-actions {
+    background: linear-gradient(transparent, #06150b 32%);
+  }
+}

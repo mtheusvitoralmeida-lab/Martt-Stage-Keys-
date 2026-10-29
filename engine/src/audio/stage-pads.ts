@@ -72,6 +72,8 @@ const PATTERNS: Record<DrumKitId, Pattern> = {
 
 const LOOKAHEAD_S = 0.12;
 const SCHEDULER_MS = 25;
+/** Limite conservador para impedir que disparos rápidos acumulem vozes na WebView. */
+const MAX_DRUM_VOICES = 24;
 
 export class StagePadsEngine {
   readonly ctx: AudioContext;
@@ -377,6 +379,12 @@ export class StagePadsEngine {
 
   private playBuffer(buffer: AudioBuffer, volume: number, pitch: number, tone: number, time: number, reverb = 0): DrumVoice {
     const ctx = this.ctx;
+    while (this.drumVoices.size >= MAX_DRUM_VOICES) {
+      const oldest = this.drumVoices.values().next().value as DrumVoice | undefined;
+      if (!oldest) break;
+      this.fadeVoice(oldest, Math.max(time, ctx.currentTime), 0.012);
+      this.drumVoices.delete(oldest);
+    }
     const src = ctx.createBufferSource();
     src.buffer = buffer;
     src.playbackRate.value = Math.pow(2, Math.max(-24, Math.min(24, pitch)) / 12);
