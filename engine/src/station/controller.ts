@@ -84,6 +84,8 @@ export interface DrumPadDraft {
   pitch: number;
   tone: number;
   reverb: number;
+  effect: DrumPadSlot["effect"];
+  effectAmount: number;
   role: DrumSoundId | null;
   source: DrumSource;
   pending: PendingSample | null;
@@ -674,7 +676,7 @@ export class StationController {
     if (draft.pending) buffer = draft.pending.buffer;
     else if (draft.source.kind === "factory") buffer = this.o.pads.factoryBuffer(draft.source.sound);
     else if (draft.source.kind === "sample") {
-      const slot: DrumPadSlot = { id: draft.id ?? "preview", name: draft.name, color: draft.color, volume: draft.volume, pitch: draft.pitch, tone: draft.tone, reverb: draft.reverb, source: draft.source, role: draft.role, midiNote: null };
+      const slot: DrumPadSlot = { id: draft.id ?? "preview", name: draft.name, color: draft.color, volume: draft.volume, pitch: draft.pitch, tone: draft.tone, reverb: draft.reverb, effect: draft.effect, effectAmount: draft.effectAmount, source: draft.source, role: draft.role, midiNote: null };
       if (this.o.pads.triggerPad(slot)) return;
     }
     if (!buffer) {
@@ -705,14 +707,16 @@ export class StationController {
     }
     const id = draft.id ?? uid("dp-");
     const previous = this.state.drums.pads.find((p) => p.id === id);
-    const slot: DrumPadSlot = {
+      const slot: DrumPadSlot = {
       id,
       name: (draft.name.trim() || (source.kind === "factory" ? DRUM_SOUND_LABELS[source.sound] : "SAMPLE")).toUpperCase().slice(0, 18),
       color: draft.color,
       volume: draft.volume,
       pitch: draft.pitch,
       tone: draft.tone,
-      reverb: draft.reverb,
+        reverb: draft.reverb,
+        effect: draft.effect,
+        effectAmount: draft.effectAmount,
       source,
       role: draft.role,
       midiNote: previous?.midiNote ?? null,

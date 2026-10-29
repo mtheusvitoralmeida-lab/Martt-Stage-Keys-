@@ -370,6 +370,7 @@ export function buildStagePadsPanel(deps: StagePadsPanelDeps): Panel {
         editTimers.delete(ev.pointerId);
         if (pointers.has(ev.pointerId)) {
           longPressed.add(ev.pointerId);
+          station.cancelPad(i);
           openBlockEditor(i);
         }
       }, 700));
@@ -1036,6 +1037,7 @@ export function buildStagePadsPanel(deps: StagePadsPanelDeps): Panel {
         }),
         btn("Limpar", "st-small", () => {
           station.clearMusicalNote(i);
+          station.cancelPad(i);
           openBlockEditor(i);
         }),
       );
@@ -1068,6 +1070,8 @@ export function buildStagePadsPanel(deps: StagePadsPanelDeps): Panel {
             pitch: 0,
             tone: 0.9,
             reverb: 0.08,
+            effect: "none",
+            effectAmount: 0,
             role: null,
             source: { kind: "factory", sound },
             pending: null,
@@ -1089,8 +1093,8 @@ export function buildStagePadsPanel(deps: StagePadsPanelDeps): Panel {
     const slot: DrumPadSlot | undefined = id ? station.state.drums.pads.find((p) => p.id === id) : undefined;
     if (!slot && station.state.drums.pads.length >= MAX_DRUM_PADS) return;
     const draft: DrumPadDraft = slot
-      ? { id: slot.id, name: slot.name, color: slot.color, volume: slot.volume, pitch: slot.pitch, tone: slot.tone, reverb: slot.reverb, role: slot.role, source: slot.source, pending: null }
-      : { id: null, name: "", color: PAD_COLOR_SWATCHES[station.state.drums.pads.length % PAD_COLOR_SWATCHES.length], volume: 0.75, pitch: 0, tone: 0.9, reverb: 0.08, role: null, source: { kind: "empty" }, pending: null };
+      ? { id: slot.id, name: slot.name, color: slot.color, volume: slot.volume, pitch: slot.pitch, tone: slot.tone, reverb: slot.reverb, effect: slot.effect, effectAmount: slot.effectAmount, role: slot.role, source: slot.source, pending: null }
+      : { id: null, name: "", color: PAD_COLOR_SWATCHES[station.state.drums.pads.length % PAD_COLOR_SWATCHES.length], volume: 0.75, pitch: 0, tone: 0.9, reverb: 0.08, effect: "none", effectAmount: 0, role: null, source: { kind: "empty" }, pending: null };
     openSheet(slot ? `Editar · ${slot.name}` : "+ Adicionar Drum Pad", (body, foot) => {
       const src = section("Som do bloco");
       const fileStatus = h("div", "st-file-status", "");
@@ -1168,6 +1172,21 @@ export function buildStagePadsPanel(deps: StagePadsPanelDeps): Panel {
         slider({ label: "Brilho", min: 0, max: 1, step: 0.01, value: draft.tone, format: pct, onInput: (v) => (draft.tone = v) }).el,
         slider({ label: "Reverb individual", min: 0, max: 1, step: 0.01, value: draft.reverb, format: pct, onInput: (v) => (draft.reverb = v) }).el,
       );
+      const effectSel = h("select", "st-select st-wide") as HTMLSelectElement;
+      for (const [value, label] of [["none", "Sem efeito"], ["reverb", "Reverb"], ["delay", "Delay"], ["filter", "Filtro"], ["chorus", "Chorus"], ["phaser", "Phaser"], ["compressor", "Compressor"]] as const) {
+        const option = document.createElement("option");
+        option.value = value;
+        option.textContent = label;
+        effectSel.appendChild(option);
+      }
+      effectSel.value = draft.effect;
+      effectSel.addEventListener("change", () => {
+        draft.effect = effectSel.value as DrumPadDraft["effect"];
+        station.previewDraft(draft);
+      });
+      mix.appendChild(h("div", "st-mini-label", "Efeito exclusivo deste pad"));
+      mix.appendChild(effectSel);
+      mix.appendChild(slider({ label: "Intensidade do efeito", min: 0, max: 1, step: 0.01, value: draft.effectAmount, format: pct, onInput: (v) => (draft.effectAmount = v) }).el);
       mix.appendChild(h("div", "st-mini-label", "Usar no loop rítmico como"));
       const none = document.createElement("option");
       none.value = "";

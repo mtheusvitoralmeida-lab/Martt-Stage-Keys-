@@ -342,6 +342,9 @@ export interface DrumPadSlot {
   tone: number;
   /** envio individual para o reverb do próprio disparo, 0..1 */
   reverb: number;
+  /** processamento individual real aplicado somente a este bloco */
+  effect: "none" | "reverb" | "delay" | "filter" | "chorus" | "phaser" | "compressor";
+  effectAmount: number;
   source: DrumSource;
   /** função usada pelos loops rítmicos (null = não participa) */
   role: DrumSoundId | null;

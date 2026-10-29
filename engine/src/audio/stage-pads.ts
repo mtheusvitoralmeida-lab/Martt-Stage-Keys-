@@ -449,7 +449,21 @@ export class StagePadsEngine {
       this.fadeVoice(this.openHat, when, 0.025);
       this.openHat = null;
     }
-    const voice = this.playBuffer(buffer, slot.volume * Math.max(0.05, Math.min(1, velocity)), slot.pitch, slot.tone, when, slot.reverb);
+    const amount = Math.max(0, Math.min(1, slot.effectAmount));
+    const baseReverb = slot.effect === "none" || slot.effect === "reverb" ? slot.reverb : 0;
+    const voice = this.playBuffer(buffer, slot.volume * Math.max(0.05, Math.min(1, velocity)), slot.pitch, slot.tone, when, slot.effect === "reverb" ? Math.max(baseReverb, amount) : baseReverb);
+    if (slot.effect !== "none" && slot.effect !== "reverb" && amount > 0.001) {
+      const fx = new EffectsChain(this.ctx);
+      fx.setReverb({ on: false, mix: 0, size: 0.4, decay: 0.5, damp: 0.4 });
+      fx.setDelay({ on: slot.effect === "delay", mix: amount * 0.55, time: 60 / this.bpm / 2, feedback: 0.2 + amount * 0.35, pingpong: true });
+      fx.setChorus({ on: slot.effect === "chorus", mix: amount * 0.65, rate: 0.45, depth: 0.35 + amount * 0.4, spread: 0.8 });
+      fx.setCreative({ on: slot.effect === "filter" || slot.effect === "phaser", cutoff: slot.effect === "filter" ? 300 + amount * 18000 : 18000, resonance: 0.14, drive: 0, phaserRate: 0.25, phaserDepth: slot.effect === "phaser" ? amount * 0.85 : 0, phaserMix: slot.effect === "phaser" ? amount * 0.75 : 0 });
+      fx.setComp({ on: slot.effect === "compressor", threshold: -8 - amount * 20, ratio: 2 + amount * 6, attack: 0.004, release: 0.12, makeup: amount * 3 });
+      voice.gain.disconnect();
+      voice.gain.connect(fx.input);
+      fx.output.connect(this.drumBus);
+      voice.padFx = fx;
+    }
     if (role === "openhat") this.openHat = voice;
     const delayMs = (when - this.ctx.currentTime) * 1000;
     const emit = () => {
