@@ -3163,3 +3163,17 @@ body.learning .btn {
 .wave3-quick { min-height:32px; padding:0 10px; border:1px solid #2f6fa3; border-radius:8px; background:#071a31; color:#75cfff; font:800 10px ui-monospace,monospace; letter-spacing:.06em; cursor:pointer; }
 .wave3-quick.on { color:#06131f; background:#7ee6ff; border-color:#a7efff; box-shadow:0 0 14px rgba(67,216,255,.3); }
 @media (max-width:560px) { .wave3-quick { width:40px; padding:0; font-size:8px; } }
+
+/* Designs independentes: a cor é visual e não interfere no grafo de áudio. */
+#martt-root { --wave3-module: #0b2a50; --station-module: #0e3b22; }
+.panel-wave3 { background: linear-gradient(155deg, color-mix(in srgb, var(--wave3-module) 92%, #061120) 0%, color-mix(in srgb, var(--wave3-module) 62%, #07131f) 48%, #061120 100%); border-color: color-mix(in srgb, var(--wave3-module) 76%, #82dfff); }
+.panel-station { background: linear-gradient(145deg, color-mix(in srgb, var(--station-module) 88%, #060a07), #060a07 72%); }
+.st-header { border-color: color-mix(in srgb, var(--station-module) 80%, #84ffa8); }
+.st-design-btn { min-height: 28px; padding: 0 8px; border: 1px solid #5caf78; border-radius: 7px; background: color-mix(in srgb, var(--station-module) 78%, #07100b); color: #c5ffd2; font: 800 8px ui-monospace,monospace; cursor: pointer; }
+.wave3-design { border-color: color-mix(in srgb, var(--wave3-module) 75%, #7ee6ff) !important; }
+.module-design-row { display:flex; align-items:center; gap:8px; margin:8px 0; }
+.module-design-hex { flex:1; min-height:36px; border:1px solid var(--accent-dim); border-radius:8px; background:#07110b; color:#dfffe8; padding:0 10px; font:800 12px ui-monospace,monospace; text-transform:uppercase; }
+.module-design-color { width:48px; height:36px; padding:2px; border:1px solid var(--accent-dim); border-radius:8px; background:#07110b; }
+.module-design-palette { display:grid; grid-template-columns:repeat(6,minmax(0,1fr)); gap:6px; margin:8px 0 10px; }
+.module-design-swatch { min-height:30px; border:1px solid rgba(255,255,255,.32); border-radius:7px; cursor:pointer; box-shadow:inset 0 1px rgba(255,255,255,.18); }
+@media (max-width:560px) { .st-design-btn { font-size:7px; padding:0 5px; } .module-design-palette { grid-template-columns:repeat(3,minmax(0,1fr)); } }

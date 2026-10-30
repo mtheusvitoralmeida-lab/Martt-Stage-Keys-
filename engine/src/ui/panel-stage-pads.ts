@@ -40,6 +40,7 @@ export interface StagePadsPanelDeps {
   station: StationController;
   pads: StagePadsEngine;
   exitToKeys(): void;
+  openDesign?: () => void;
 }
 
 /* ------------------------------------------------------------ helpers */
@@ -213,7 +214,9 @@ export function buildStagePadsPanel(deps: StagePadsPanelDeps): Panel {
   const gearBtn = btn("⚙", "st-icon st-gear", () => openSettings());
   gearBtn.title = "Configurações do Station Pads";
   gearBtn.setAttribute("aria-label", gearBtn.title);
-  headActions.append(soundsBtn, mixerBtn, editBtn, keysBtn, gearBtn);
+  const designBtn = btn("DESIGN", "st-design-btn", () => deps.openDesign?.());
+  designBtn.title = "Personalizar somente a aparência do Station Pads";
+  headActions.append(soundsBtn, mixerBtn, editBtn, keysBtn, gearBtn, designBtn);
   header.appendChild(headActions);
   el.appendChild(header);
 

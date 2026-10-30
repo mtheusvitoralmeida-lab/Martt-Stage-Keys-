@@ -9,6 +9,7 @@ export interface Wave3PanelDeps {
   update: (mutate: (state: Wave3State) => void) => void;
   setTab: (tab: "KEYS") => void;
   toast: (message: string) => void;
+  openDesign?: () => void;
 }
 
 export interface Panel { el: HTMLElement; refresh(state: AppState): void; tick?(): void; }
@@ -53,7 +54,9 @@ export function buildWave3Panel(deps: Wave3PanelDeps): Panel {
   save.type = "button"; save.addEventListener("click", () => { localStorage.setItem("martt.wave3.v1", JSON.stringify(deps.getState())); deps.toast("WAVE-3 SALVO NO DISPOSITIVO"); });
   const restore = h("button", "wave3-restore", "Restaurar") as HTMLButtonElement;
   restore.type = "button"; restore.addEventListener("click", () => { deps.wave.applyState(DEFAULT_WAVE3_STATE); deps.update((s) => Object.assign(s, DEFAULT_WAVE3_STATE)); deps.toast("WAVE-3 RESTAURADO"); });
-  actions.append(enabled, preset, voiceMode, save, restore); header.append(close, title, actions); el.appendChild(header);
+  const design = h("button", "wave3-design", "DESIGN") as HTMLButtonElement;
+  design.type = "button"; design.title = "Personalizar somente a aparência do Wave-3"; design.addEventListener("click", () => deps.openDesign?.());
+  actions.append(enabled, preset, voiceMode, save, restore, design); header.append(close, title, actions); el.appendChild(header);
 
   const scope = h("div", "wave3-scope");
   const scopeSvg = document.createElementNS("http://www.w3.org/2000/svg", "svg"); scopeSvg.setAttribute("viewBox", "0 0 800 90"); scopeSvg.classList.add("wave3-scope-svg");

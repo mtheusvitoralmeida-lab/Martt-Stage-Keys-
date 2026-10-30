@@ -1201,6 +1201,7 @@ const stagePadsPanelDeps: StagePadsPanelDeps = {
   station,
   pads: stagePads,
   exitToKeys: () => store.patchUi({ tab: "KEYS" }),
+  openDesign: () => window.dispatchEvent(new CustomEvent("martt:module-design", { detail: "STATION" })),
 };
 const wave3PanelDeps: Wave3PanelDeps = {
   wave: wave3,
@@ -1215,6 +1216,7 @@ const wave3PanelDeps: Wave3PanelDeps = {
   },
   setTab: (tab) => store.patchUi({ tab }),
   toast,
+  openDesign: () => window.dispatchEvent(new CustomEvent("martt:module-design", { detail: "WAVE3" })),
 };
 const libDeps: LibPanelDeps = {
   actions: {
@@ -1337,6 +1339,17 @@ function applySceneTheme(): void {
     /* storage opcional */
   }
 }
+type ModuleDesign = "WAVE3" | "STATION";
+const MODULE_DESIGN_DEFAULTS: Record<ModuleDesign, string> = { WAVE3: "#0b2a50", STATION: "#0e3b22" };
+function moduleDesignKey(scope: ModuleDesign): string { return scope === "WAVE3" ? "martt.wave3.design" : "martt.station.design"; }
+function readModuleDesign(scope: ModuleDesign): string {
+  try { return localStorage.getItem(moduleDesignKey(scope)) ?? MODULE_DESIGN_DEFAULTS[scope]; } catch { return MODULE_DESIGN_DEFAULTS[scope]; }
+}
+function applyModuleDesign(scope: ModuleDesign, color: string): void {
+  const safe = /^#[0-9a-f]{6}$/i.test(color) ? color : MODULE_DESIGN_DEFAULTS[scope];
+  root.style.setProperty(scope === "WAVE3" ? "--wave3-module" : "--station-module", safe);
+  try { localStorage.setItem(moduleDesignKey(scope), safe); } catch { /* storage opcional */ }
+}
 function applyKeyColors(): void {
   root.style.setProperty("--key-white", keyColors.white);
   root.style.setProperty("--key-black", keyColors.black);
@@ -1439,6 +1452,8 @@ statusRow.appendChild(chipLat);
 topbar.appendChild(brand);
 topbar.appendChild(statusRow);
 applySceneTheme();
+applyModuleDesign("WAVE3", readModuleDesign("WAVE3"));
+applyModuleDesign("STATION", readModuleDesign("STATION"));
 
 const tabbar = h("nav", "tabbar");
 const tabButtons = new Map<TabId, HTMLButtonElement>();
@@ -1484,6 +1499,7 @@ applyLayoutPreset(layoutPreset);
 
 const designOverlay = h("div", "design-overlay");
 const designModal = h("section", "design-modal");
+let designScope: ModuleDesign | null = null;
 const designHead = h("div", "design-head");
 designHead.appendChild(h("div", "design-title", "DESIGN DO APP"));
 const designClose = h("button", "design-close", "×") as HTMLButtonElement;
@@ -1555,11 +1571,46 @@ for (const preset of Object.keys(LAYOUT_PRESETS) as LayoutPreset[]) {
 }
 layoutGrid.querySelectorAll<HTMLElement>(".layout-option").forEach((el) => el.classList.toggle("active", el.textContent === layoutNames[layoutPreset]));
 designModal.appendChild(layoutGrid);
+const moduleDesignLabel = h("div", "design-label", "DESIGN INDEPENDENTE DO MÓDULO");
+const moduleDesignCopy = h("div", "design-copy", "Selecione Wave-3 ou Station Pads para mudar apenas o cenário desse ambiente.");
+const moduleDesignRow = h("div", "module-design-row");
+const moduleDesignHex = h("input", "module-design-hex") as HTMLInputElement;
+moduleDesignHex.type = "text";
+moduleDesignHex.inputMode = "text";
+moduleDesignHex.placeholder = "#0b2a50";
+moduleDesignHex.maxLength = 7;
+const moduleDesignColor = h("input", "module-design-color") as HTMLInputElement;
+moduleDesignColor.type = "color";
+moduleDesignRow.append(moduleDesignHex, moduleDesignColor);
+const moduleDesignPalette = h("div", "module-design-palette");
+for (const color of ["#0b2a50", "#0e3b22", "#241046", "#3b1515", "#06383c", "#3b2608"]) {
+  const swatch = h("button", "module-design-swatch", "") as HTMLButtonElement;
+  swatch.type = "button"; swatch.style.background = color; swatch.title = color;
+  swatch.addEventListener("click", () => { if (!designScope) return; moduleDesignHex.value = color; moduleDesignColor.value = color; applyModuleDesign(designScope, color); });
+  moduleDesignPalette.appendChild(swatch);
+}
+const moduleDesignReset = h("button", "btn context-secondary", "RESTAURAR DESIGN DO MÓDULO") as HTMLButtonElement;
+moduleDesignReset.type = "button";
+moduleDesignReset.addEventListener("click", () => { if (!designScope) return; const color = MODULE_DESIGN_DEFAULTS[designScope]; moduleDesignHex.value = color; moduleDesignColor.value = color; applyModuleDesign(designScope, color); });
+moduleDesignHex.addEventListener("change", () => { if (!designScope) return; const color = moduleDesignHex.value.trim().toUpperCase(); if (/^#[0-9A-F]{6}$/.test(color)) { moduleDesignColor.value = color; applyModuleDesign(designScope, color); } });
+moduleDesignColor.addEventListener("input", () => { if (!designScope) return; moduleDesignHex.value = moduleDesignColor.value.toUpperCase(); applyModuleDesign(designScope, moduleDesignColor.value); });
+designModal.append(moduleDesignLabel, moduleDesignCopy, moduleDesignRow, moduleDesignPalette, moduleDesignReset);
 designModal.appendChild(h("div", "design-hint", "As escolhas ficam salvas neste dispositivo. O áudio, MIDI, presets e timbres não são alterados."));
 designOverlay.appendChild(designModal);
 root.appendChild(designOverlay);
 const setDesignOpen = (open: boolean): void => { designOverlay.classList.toggle("open", open); };
 designButton.addEventListener("click", () => setDesignOpen(true));
+window.addEventListener("martt:module-design", (event) => {
+  const scope = (event as CustomEvent<ModuleDesign>).detail;
+  if (scope !== "WAVE3" && scope !== "STATION") return;
+  designScope = scope;
+  const color = readModuleDesign(scope);
+  applyModuleDesign(scope, color);
+  moduleDesignCopy.textContent = scope === "WAVE3" ? "Wave-3 · cor do sintetizador, sem alterar Station Pads." : "Station Pads · cor da estação, sem alterar Wave-3.";
+  moduleDesignHex.value = color;
+  moduleDesignColor.value = color;
+  setDesignOpen(true);
+});
 designClose.addEventListener("click", () => setDesignOpen(false));
 designOverlay.addEventListener("click", (event) => { if (event.target === designOverlay) setDesignOpen(false); });
 window.addEventListener("keydown", (event) => {
