@@ -8,6 +8,7 @@
  */
 
 import AsyncStorage from "@react-native-async-storage/async-storage";
+import { Asset } from "expo-asset";
 import * as DocumentPicker from "expo-document-picker";
 import * as FileSystem from "expo-file-system/legacy";
 import * as Haptics from "expo-haptics";
@@ -24,6 +25,7 @@ interface PickedEntry {
 }
 
 const picked = new Map<string, PickedEntry>();
+const bundled = new Map<string, PickedEntry>();
 
 export interface HostRequest {
   id?: number;
@@ -89,6 +91,39 @@ function readChunk(req: HostRequest): HostResponse {
   const id = req.id ?? 0;
   const entry = req.token ? picked.get(req.token) : undefined;
   if (!entry) return fail(id, "arquivo expirado, escolha novamente");
+  const index = req.index ?? 0;
+  const start = index * CHUNK_SIZE;
+  const chunk = entry.base64.slice(start, start + CHUNK_SIZE);
+  return {
+    source: "martt-host",
+    id,
+    ok: true,
+    data: { base64: chunk, done: start + chunk.length >= entry.base64.length },
+  };
+}
+
+async function loadBundledSf2(req: HostRequest): Promise<HostResponse> {
+  const id = req.id ?? 0;
+  try {
+    const asset = Asset.fromModule(require("../../engine/assets/soundfonts/GeneralUser-GS.sf2"));
+    await asset.downloadAsync();
+    const uri = asset.localUri ?? asset.uri;
+    const base64 = await FileSystem.readAsStringAsync(uri, {
+      encoding: FileSystem.EncodingType.Base64,
+    });
+    const token = `bundled${Date.now().toString(36)}`;
+    const size = Math.floor((base64.length * 3) / 4);
+    bundled.set(token, { name: "GeneralUser-GS.sf2", base64 });
+    return { source: "martt-host", id, ok: true, data: { name: "GeneralUser-GS.sf2", size, token } };
+  } catch (err) {
+    return fail(id, err instanceof Error ? err.message : "SF2 oficial indisponível");
+  }
+}
+
+function readBundledChunk(req: HostRequest): HostResponse {
+  const id = req.id ?? 0;
+  const entry = req.token ? bundled.get(req.token) : undefined;
+  if (!entry) return fail(id, "banco oficial expirado");
   const index = req.index ?? 0;
   const start = index * CHUNK_SIZE;
   const chunk = entry.base64.slice(start, start + CHUNK_SIZE);
@@ -190,6 +225,10 @@ export async function handleHostRequest(req: HostRequest): Promise<HostResponse>
       return pickFile(req);
     case "readChunk":
       return readChunk(req);
+    case "loadBundledSf2":
+      return loadBundledSf2(req);
+    case "readBundledChunk":
+      return readBundledChunk(req);
     case "saveText":
       return saveText(req);
     case "micPermission":

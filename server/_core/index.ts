@@ -21,6 +21,9 @@ async function startServer() {
   app.use(express.urlencoded({ limit: "50mb", extended: true }));
   // Recursos web instaláveis; não participam do bundle nem do caminho Android.
   app.use(express.static(path.resolve(process.cwd(), "public"), { index: false }));
+  app.get("/soundfonts/GeneralUser-GS.sf2", (_req, res) => {
+    res.sendFile(path.resolve(process.cwd(), "engine/assets/soundfonts/GeneralUser-GS.sf2"));
+  });
 
   // A workstation web é um bundle autocontido. Servi-lo na raiz torna o
   // endereço publicado utilizável em desktop e celular, além do Expo Preview.

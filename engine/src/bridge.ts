@@ -115,6 +115,34 @@ export class HostBridge {
     return this.pickFileWeb(accept);
   }
 
+  /** Carrega o banco oficial empacotado sem transformar dezenas de MB em HTML. */
+  async loadBundledSf2(): Promise<ArrayBuffer | null> {
+    if (!this.isNative) return null;
+    const meta = await this.request<{ name: string; size: number; token: string }>(
+      "loadBundledSf2",
+      {},
+      180000,
+    );
+    if (!meta?.token) return null;
+    const total = Math.max(0, meta.size | 0);
+    const out = new Uint8Array(total);
+    let offset = 0;
+    for (let index = 0; offset < total && index < 4096; index++) {
+      const res = await this.request<{ base64: string; done: boolean }>(
+        "readBundledChunk",
+        { token: meta.token, index },
+        60000,
+      );
+      if (!res?.base64) return null;
+      const chunk = base64ToBytes(res.base64);
+      const room = total - offset;
+      out.set(room >= chunk.length ? chunk : chunk.subarray(0, room), offset);
+      offset += Math.min(room, chunk.length);
+      if (res.done) break;
+    }
+    return out.buffer.slice(0, offset) as ArrayBuffer;
+  }
+
   /**
    * No nativo o arquivo é lido em blocos: a ponte do WebView não comporta um
    * base64 de dezenas de MB em uma única mensagem.

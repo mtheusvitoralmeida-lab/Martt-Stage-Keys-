@@ -65,6 +65,8 @@ import {
 import { buildStagePadsPanel, createStationLogo, type StagePadsPanelDeps } from "./ui/panel-stage-pads";
 import { buildWave3Panel, type Wave3PanelDeps } from "./ui/panel-wave3";
 
+const GENERALUSER_SF2_FILE = "GeneralUser-GS.sf2";
+
 const bridge = new HostBridge();
 const engine = new MarttEngine();
 const stagePads = new StagePadsEngine(engine, engine.auxInput);
@@ -1862,20 +1864,33 @@ async function bootEngine(): Promise<void> {
       if (mirrored) library.restoreMirror(mirrored);
     }
   }
-  // Banco inicial SF2 incluído no app: persiste no banco local uma única vez.
-  // Os nomes exibidos são normalizados no Library para corresponder ao timbre.
-  if (!library.banks.some((bank) => bank.fileName === BUILTIN_SF2_FILE)) {
-    busy("INSTALANDO BANCO SF2 MARTT…");
+  // Banco SF2 oficial como asset externo: na Web vem do servidor público e,
+  // no Android, a ponte lê o arquivo empacotado em blocos. O demo anterior
+  // permanece como fallback para previews/builds sem o asset.
+  const starterFile = GENERALUSER_SF2_FILE;
+  if (!library.banks.some((bank) => bank.fileName === starterFile)) {
+    busy("CARREGANDO GENERALUSER GS…");
     try {
-      const starter = await library.importSf2(
-        base64ToArrayBuffer(BUILTIN_SF2_BASE64),
-        BUILTIN_SF2_FILE,
-        "demo",
-      );
+      const bundled = await bridge.loadBundledSf2();
+      let bytes: ArrayBuffer;
+      if (bundled) {
+        bytes = bundled;
+      } else {
+        const response = await fetch(`/soundfonts/${GENERALUSER_SF2_FILE}`);
+        if (!response.ok) throw new Error(`HTTP ${response.status}`);
+        bytes = await response.arrayBuffer();
+      }
+      const starter = await library.importSf2(bytes, starterFile, "demo");
       void bridge.mirrorSave("martt.library.v1", library.mirror());
-      toast(`BANCO MARTT: ${starter.items.map((item) => item.name).join(" · ")}`);
+      toast(`GENERALUSER GS: ${starter.items.length} presets carregados`);
     } catch (err) {
-      console.warn("[martt] banco SF2 inicial indisponível", err);
+      try {
+        const starter = await library.importSf2(base64ToArrayBuffer(BUILTIN_SF2_BASE64), BUILTIN_SF2_FILE, "demo");
+        void bridge.mirrorSave("martt.library.v1", library.mirror());
+        toast(`GENERALUSER INDISPONÍVEL · fallback MARTT: ${starter.items.length} presets`);
+      } catch {
+        console.warn("[martt] banco SF2 inicial indisponível", err);
+      }
     }
   }
   busy(null);
