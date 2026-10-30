@@ -57,6 +57,7 @@ export interface PanelActions {
   overwritePreset(): void;
   savePresetAs(): void;
   editActiveTimbre(): void;
+  editPartTimbre(part: PartId): void;
   assignInstrument(part: PartId, itemId: string): void;
   sustainOn(): boolean;
   haptic(kind: "light" | "medium" | "heavy"): void;
@@ -458,7 +459,7 @@ export function buildMixerPanel(deps: PanelDeps): Panel {
       onLongPress: () => openMappingMenu(
         target,
         `${FADER_LABEL[id]} · controle independente`,
-        isPart ? { label: "ESCOLHER TIMBRE", run: () => openPicker(id as PartId) } : undefined,
+        isPart ? { label: "ABRIR WAVE-3", run: () => deps.actions.editPartTimbre(id as PartId) } : undefined,
       ),
       onHaptic: (kind) => deps.actions.haptic(kind),
     });

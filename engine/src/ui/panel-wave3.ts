@@ -41,16 +41,44 @@ export function buildWave3Panel(deps: Wave3PanelDeps): Panel {
   enabled.addEventListener("click", () => { deps.update((s) => { s.enabled = !s.enabled; }); });
   const preset = h("select", "wave3-preset") as HTMLSelectElement;
   for (const name of ["Init Synth", "Bright Saw", "Soft Square", "Warm Triangle"]) { const o = document.createElement("option"); o.value = name; o.textContent = name; preset.appendChild(o); }
-  preset.addEventListener("change", () => { const name = preset.value; if (name === "Init Synth") deps.wave.applyState(DEFAULT_WAVE3_STATE); deps.update((s) => { s.presetName = name; }); });
+  preset.addEventListener("change", () => {
+    const name = preset.value;
+    if (name === "Init Synth") deps.update((s) => Object.assign(s, DEFAULT_WAVE3_STATE));
+    else deps.update((s) => { s.presetName = name; });
+  });
+  const voiceMode = h("select", "wave3-voice-mode") as HTMLSelectElement;
+  for (const mode of ["POLY", "MONO"] as const) { const o = document.createElement("option"); o.value = mode; o.textContent = mode === "POLY" ? "POLY · várias vozes" : "MONO · uma voz"; voiceMode.appendChild(o); }
+  voiceMode.addEventListener("change", () => deps.update((s) => { s.voiceMode = voiceMode.value as Wave3State["voiceMode"]; }));
   const save = h("button", "wave3-save", "Salvar preset") as HTMLButtonElement;
   save.type = "button"; save.addEventListener("click", () => { localStorage.setItem("martt.wave3.v1", JSON.stringify(deps.getState())); deps.toast("WAVE-3 SALVO NO DISPOSITIVO"); });
   const restore = h("button", "wave3-restore", "Restaurar") as HTMLButtonElement;
   restore.type = "button"; restore.addEventListener("click", () => { deps.wave.applyState(DEFAULT_WAVE3_STATE); deps.update((s) => Object.assign(s, DEFAULT_WAVE3_STATE)); deps.toast("WAVE-3 RESTAURADO"); });
-  actions.append(enabled, preset, save, restore); header.append(close, title, actions); el.appendChild(header);
+  actions.append(enabled, preset, voiceMode, save, restore); header.append(close, title, actions); el.appendChild(header);
 
   const scope = h("div", "wave3-scope");
   const scopeSvg = document.createElementNS("http://www.w3.org/2000/svg", "svg"); scopeSvg.setAttribute("viewBox", "0 0 800 90"); scopeSvg.classList.add("wave3-scope-svg");
   const path = document.createElementNS("http://www.w3.org/2000/svg", "path"); path.classList.add("wave3-scope-path"); scopeSvg.appendChild(path); scope.append(h("span", "wave3-scope-label", "LIVE WAVETABLE"), scopeSvg); el.appendChild(scope);
+  let scopeFrame = 0;
+  const drawScope = (time: number): void => {
+    const s = deps.getState();
+    const osc = s.osc.find((o) => o.on) ?? s.osc[0];
+    const points: string[] = [];
+    const phase = time * 0.002 * (1 + s.mod.rate * 4);
+    for (let x = 0; x <= 800; x += 8) {
+      const t = x / 800;
+      const cycles = 2.5 + s.osc.filter((o) => o.on).length * 0.75;
+      const p = (t * cycles + phase) % 1;
+      let y = Math.sin(p * Math.PI * 2);
+      if (osc.waveform === "square") y = p < 0.5 ? 1 : -1;
+      else if (osc.waveform === "sawtooth") y = 1 - 2 * p;
+      else if (osc.waveform === "triangle") y = 1 - 4 * Math.abs(Math.round(p - 0.25) - (p - 0.25));
+      const amp = 12 + osc.level * 22 + s.mod.lfo * 8;
+      points.push(`${x.toFixed(1)},${(45 - y * amp).toFixed(1)}`);
+    }
+    path.setAttribute("d", `M ${points.join(" L ")}`);
+    scopeFrame = requestAnimationFrame(drawScope);
+  };
+  scopeFrame = requestAnimationFrame(drawScope);
   const body = h("div", "wave3-body");
   const oscWrap = h("div", "wave3-osc-grid");
   const oscHandles: KnobHandle[][] = [];
@@ -74,6 +102,13 @@ export function buildWave3Panel(deps: Wave3PanelDeps): Panel {
   }
   body.appendChild(oscWrap);
   const lower = h("div", "wave3-lower-grid");
+  const bend = section("PITCH BEND", "Faixa independente para cima e para baixo");
+  const bendRow = h("div", "wave3-knob-row");
+  const bendHandles = [
+    knob(bendRow, "w3-bend-up", "UP", deps.getState().pitchBendUp, 0, 24, 1, (v) => `${Math.round(v)} st`, (v) => deps.update((s) => { s.pitchBendUp = Math.round(v); })),
+    knob(bendRow, "w3-bend-down", "DOWN", deps.getState().pitchBendDown, 0, 24, 1, (v) => `${Math.round(v)} st`, (v) => deps.update((s) => { s.pitchBendDown = Math.round(v); })),
+  ];
+  bend.appendChild(bendRow); lower.appendChild(bend);
   const filter = section("FILTER", "Cutoff · Resonance · Envelope · Drive");
   const f = deps.getState().filter; const frow = h("div", "wave3-knob-row");
   const fhandles = [knob(frow, "w3-cutoff", "Cutoff", f.cutoff, 80, 19000, 1, (v) => `${Math.round(v)}Hz`, (v) => deps.update((s) => { s.filter.cutoff = v; }), "log"), knob(frow, "w3-reso", "Reso", f.resonance, 0, 1, 0.01, pct, (v) => deps.update((s) => { s.filter.resonance = v; })), knob(frow, "w3-fenv", "Env", f.env, -1, 1, 0.01, (v) => v.toFixed(2), (v) => deps.update((s) => { s.filter.env = v; })), knob(frow, "w3-drive", "Drive", f.drive, 0, 1, 0.01, pct, (v) => deps.update((s) => { s.filter.drive = v; }))]; filter.appendChild(frow); lower.appendChild(filter);
@@ -86,9 +121,11 @@ export function buildWave3Panel(deps: Wave3PanelDeps): Panel {
   let signature = "";
   function refresh(state: AppState): void {
     const s = state.wave3; const sig = JSON.stringify(s); if (sig === signature) return; signature = sig;
-    enabled.textContent = s.enabled ? "WAVE-3 ON" : "WAVE-3 OFF"; enabled.classList.toggle("on", s.enabled); preset.value = s.presetName;
+    enabled.textContent = s.enabled ? "WAVE-3 ON" : "WAVE-3 OFF"; enabled.classList.toggle("on", s.enabled); preset.value = s.presetName; voiceMode.value = s.voiceMode;
     s.osc.forEach((o, i) => { oscHandles[i][0].setValue(o.octave); oscHandles[i][1].setValue(o.morph); oscHandles[i][2].setValue(o.level); oscHandles[i][3].setValue(o.fine); oscHandles[i][4].setValue(o.pan); });
+    bendHandles[0].setValue(s.pitchBendUp); bendHandles[1].setValue(s.pitchBendDown);
     const vals = [s.filter.cutoff, s.filter.resonance, s.filter.env, s.filter.drive, s.amp.attack, s.amp.decay, s.amp.sustain, s.amp.release, s.filterEnv.attack, s.filterEnv.decay, s.filterEnv.sustain, s.filterEnv.release, s.mod.rate, s.mod.lfo, s.mod.cc1Pitch, s.mod.glide, s.mod.master, s.fx.chorus, s.fx.delay, s.fx.reverb, s.fx.comp]; vals.forEach((v, i) => handles[15 + i]?.setValue(v));
   }
+  void scopeFrame;
   return { el, refresh };
 }

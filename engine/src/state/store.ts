@@ -66,6 +66,8 @@ export interface AppState {
   master: MasterState;
   pads: StagePadsState;
   wave3: Wave3State;
+  /** Estado Wave-3 isolado por parte; wave3 mantém compatibilidade com estados antigos. */
+  wave3ByPart: Partial<Record<PartId, Wave3State>>;
   ui: UiState;
 }
 
@@ -194,6 +196,7 @@ export function createInitialState(): AppState {
     master: { volumeDb: 0, fxDb: -3 },
     pads: defaultStationState(),
     wave3: structuredClone(DEFAULT_WAVE3_STATE),
+    wave3ByPart: { PIANO: structuredClone(DEFAULT_WAVE3_STATE) },
     ui: {
       tab: "KEYS",
       keyboardBase: 48,
@@ -225,6 +228,7 @@ export class Store {
       master: initial?.master ?? base.master,
       pads: initial?.pads ? migrateStationState(initial.pads) : base.pads,
       wave3: initial?.wave3 ? structuredClone(initial.wave3) : structuredClone(base.wave3),
+      wave3ByPart: initial?.wave3ByPart ? structuredClone(initial.wave3ByPart) : structuredClone(base.wave3ByPart),
       ui: { ...base.ui, ...(initial?.ui ?? {}) },
     };
   }

@@ -710,6 +710,7 @@ function resetToDefaults(): void {
   store.update((draft) => {
     draft.preset = factory;
     draft.wave3 = JSON.parse(JSON.stringify(DEFAULT_WAVE3_STATE)) as Wave3State;
+    draft.wave3ByPart = { PIANO: JSON.parse(JSON.stringify(DEFAULT_WAVE3_STATE)) as Wave3State };
     draft.master.volumeDb = 0;
     draft.master.fxDb = -3;
     draft.ui.keyboardBase = 48;
@@ -1145,6 +1146,17 @@ const panelDeps: PanelDeps = {
       // mantém a parte selecionada e abre diretamente o browser de timbres
       store.patchUi({ tab: "SOUND", status: `EDITANDO ${store.get().ui.activePart}` });
     },
+    editPartTimbre(part) {
+      const saved = store.get().wave3ByPart[part] ?? store.get().wave3;
+      store.update((d) => {
+        d.ui.activePart = part;
+        d.wave3 = structuredClone(saved);
+        d.wave3ByPart[part] = structuredClone(saved);
+      });
+      wave3.applyState(saved);
+      store.patchUi({ tab: "WAVE3", status: `WAVE-3 · ${part}` });
+      void bridge.mirrorSave(`martt.wave3.${part}.v1`, JSON.stringify(saved));
+    },
     assignInstrument(part, itemId) {
       store.patchUi({ activePart: part });
       void assignInstrumentToPart(part, itemId);
@@ -1194,9 +1206,12 @@ const wave3PanelDeps: Wave3PanelDeps = {
   wave: wave3,
   getState: () => store.get().wave3,
   update: (mutate) => {
-    store.update((draft) => mutate(draft.wave3));
+    store.update((draft) => {
+      mutate(draft.wave3);
+      draft.wave3ByPart[draft.ui.activePart] = structuredClone(draft.wave3);
+    });
     wave3.applyState(store.get().wave3);
-    void bridge.mirrorSave("martt.wave3.v1", JSON.stringify(store.get().wave3));
+    void bridge.mirrorSave(`martt.wave3.${store.get().ui.activePart}.v1`, JSON.stringify(store.get().wave3));
   },
   setTab: (tab) => store.patchUi({ tab }),
   toast,
@@ -1841,6 +1856,7 @@ async function bootEngine(): Promise<void> {
     if (raw) {
       const saved = JSON.parse(raw) as Wave3State;
       store.update((draft) => { draft.wave3 = saved; });
+      store.update((draft) => { draft.wave3ByPart[draft.ui.activePart] = structuredClone(saved); });
       wave3.applyState(saved);
     }
   } catch {

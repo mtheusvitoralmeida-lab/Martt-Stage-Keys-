@@ -1,6 +1,7 @@
 import { EffectsChain } from "./effects";
 
 export type Waveform = "sawtooth" | "square" | "sine" | "triangle";
+export type Wave3VoiceMode = "MONO" | "POLY";
 export interface Wave3OscillatorState {
   on: boolean;
   waveform: Waveform;
@@ -13,6 +14,9 @@ export interface Wave3OscillatorState {
 export interface Wave3State {
   enabled: boolean;
   presetName: string;
+  voiceMode: Wave3VoiceMode;
+  pitchBendUp: number;
+  pitchBendDown: number;
   osc: [Wave3OscillatorState, Wave3OscillatorState, Wave3OscillatorState];
   filter: { cutoff: number; resonance: number; env: number; drive: number };
   amp: { attack: number; decay: number; sustain: number; release: number };
@@ -24,6 +28,9 @@ export interface Wave3State {
 export const DEFAULT_WAVE3_STATE: Wave3State = {
   enabled: false,
   presetName: "Init Synth",
+  voiceMode: "POLY",
+  pitchBendUp: 2,
+  pitchBendDown: 2,
   osc: [
     { on: true, waveform: "sawtooth", octave: 0, morph: 0, level: 0.72, fine: 0, pan: 0 },
     { on: true, waveform: "square", octave: -1, morph: 0, level: 0.32, fine: -7, pan: 0.12 },
@@ -48,17 +55,11 @@ interface WaveVoice {
   released: boolean;
 }
 
-function clamp(value: number, min: number, max: number): number {
-  return Math.max(min, Math.min(max, value));
-}
+function clamp(value: number, min: number, max: number): number { return Math.max(min, Math.min(max, value)); }
 function hold(param: AudioParam, time: number): void {
   const p = param as AudioParam & { cancelAndHoldAtTime?: (t: number) => AudioParam };
   if (p.cancelAndHoldAtTime) p.cancelAndHoldAtTime(time);
-  else {
-    const v = param.value;
-    param.cancelScheduledValues(time);
-    param.setValueAtTime(v, time);
-  }
+  else { const v = param.value; param.cancelScheduledValues(time); param.setValueAtTime(v, time); }
 }
 
 export class Wave3Engine {
@@ -100,6 +101,7 @@ export class Wave3Engine {
   setParam(mutator: (state: Wave3State) => void): void { const next = this.getState(); mutator(next); this.applyState(next); }
   noteOn(midi: number, velocity = 100): void {
     if (!this.state.enabled) return;
+    if (this.state.voiceMode === "MONO") this.allNotesOff();
     const now = this.ctx.currentTime;
     const existing = this.voices.get(midi);
     if (existing) for (const v of existing) this.release(v, 0.02);
@@ -113,11 +115,8 @@ export class Wave3Engine {
     const lfo = this.ctx.createOscillator();
     const lfoGain = this.ctx.createGain();
     lfo.frequency.value = 0.2 + this.state.mod.rate * 9;
-    lfoGain.gain.value = this.state.mod.lfo * 900;
-    lfo.connect(lfoGain);
-    lfoGain.connect(filter.frequency);
-    filter.connect(amp);
-    amp.connect(this.output);
+    lfoGain.gain.value = this.state.mod.lfo * 900 * (0.35 + this.mod);
+    lfo.connect(lfoGain); lfoGain.connect(filter.frequency); filter.connect(amp); amp.connect(this.output);
     const a = clamp(this.state.amp.attack, 0.001, 8);
     const d = clamp(this.state.amp.decay, 0.001, 8);
     const s = clamp(this.state.amp.sustain, 0.0001, 1);
@@ -131,16 +130,17 @@ export class Wave3Engine {
       const gain = this.ctx.createGain();
       const pan = this.ctx.createStereoPanner();
       osc.type = oscState.waveform;
-      const semitones = (midi - 60) + oscState.octave * 12 + oscState.fine / 100 + this.bend * 2;
+      const semitones = (midi - 60) + oscState.octave * 12 + oscState.fine / 100;
       const freq = 440 * Math.pow(2, semitones / 12);
+      const bendSemitones = this.bend >= 0 ? this.bend * this.state.pitchBendUp : this.bend * this.state.pitchBendDown;
+      const bentFreq = freq * Math.pow(2, bendSemitones / 12);
       const glide = this.state.mod.glide > 0.001 && this.previousMidi !== null;
-      osc.frequency.setValueAtTime(glide ? 440 * Math.pow(2, ((this.previousMidi! - 60) + oscState.octave * 12) / 12) : freq, now);
-      osc.frequency.linearRampToValueAtTime(freq, now + (glide ? this.state.mod.glide * 0.5 : 0.001));
+      osc.frequency.setValueAtTime(glide ? 440 * Math.pow(2, ((this.previousMidi! - 60) + oscState.octave * 12) / 12) : bentFreq, now);
+      osc.frequency.linearRampToValueAtTime(bentFreq, now + (glide ? this.state.mod.glide * 0.5 : 0.001));
       osc.detune.value = oscState.morph * 35;
       gain.gain.value = clamp(oscState.level, 0, 1);
       pan.pan.value = clamp(oscState.pan, -1, 1);
-      osc.connect(gain); gain.connect(pan); pan.connect(filter);
-      osc.start(now);
+      osc.connect(gain); gain.connect(pan); pan.connect(filter); osc.start(now);
       created.push({ midi, oscillators: [osc], gains: [gain], amp, filter, lfo, lfoGain, started: now, released: false });
     }
     if (created.length) this.voices.set(midi, created);
@@ -148,7 +148,14 @@ export class Wave3Engine {
   }
   noteOff(midi: number): void { const list = this.voices.get(midi); if (!list) return; for (const v of list) this.release(v, this.state.amp.release); this.voices.delete(midi); }
   allNotesOff(): void { for (const list of this.voices.values()) for (const v of list) this.release(v, 0.08); this.voices.clear(); }
-  setPitchBend(value: number): void { this.bend = clamp(value, -1, 1); }
+  setPitchBend(value: number): void {
+    this.bend = clamp(value, -1, 1);
+    const semitones = this.bend >= 0 ? this.bend * this.state.pitchBendUp : this.bend * this.state.pitchBendDown;
+    for (const list of this.voices.values()) for (const voice of list) {
+      const base = 440 * Math.pow(2, ((voice.midi - 60) + semitones) / 12);
+      voice.oscillators.forEach((osc, i) => osc.frequency.setTargetAtTime(base * Math.pow(2, (this.state.osc[i]?.octave ?? 0) + (this.state.osc[i]?.fine ?? 0) / 1200), this.ctx.currentTime, 0.008));
+    }
+  }
   setModulation(value: number): void { this.mod = clamp(value, 0, 1); for (const list of this.voices.values()) for (const v of list) v.lfoGain.gain.setTargetAtTime(this.state.mod.lfo * 900 * (0.35 + this.mod), this.ctx.currentTime, 0.02); }
   private updateVoice(list: WaveVoice[]): void { for (const v of list) { v.filter.frequency.setTargetAtTime(this.state.filter.cutoff, this.ctx.currentTime, 0.03); v.lfo.frequency.setTargetAtTime(0.2 + this.state.mod.rate * 9, this.ctx.currentTime, 0.03); } }
   private release(v: WaveVoice, seconds: number): void { if (v.released) return; v.released = true; const now = this.ctx.currentTime; const rel = Math.max(0.02, seconds); hold(v.amp.gain, now); v.amp.gain.setTargetAtTime(0.0001, now, rel / 3); for (const osc of v.oscillators) { try { osc.stop(now + rel * 3 + 0.03); } catch { /* já finalizado */ } } try { v.lfo.stop(now + rel * 3 + 0.03); } catch { /* já finalizado */ } }
