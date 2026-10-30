@@ -1022,6 +1022,11 @@ const panelDeps: PanelDeps = {
     },
     setActivePart(part) {
       store.patchUi({ activePart: part });
+      const next = store.get().wave3ByPart[part];
+      if (next) {
+        store.update((draft) => { draft.wave3 = structuredClone(next); });
+        wave3.applyState(next);
+      }
     },
     shiftKeyboardOctave(delta) {
       const state = store.get();
@@ -1903,13 +1908,23 @@ async function powerOn(): Promise<void> {
 async function bootEngine(): Promise<void> {
   const info = await engine.start();
   try {
+    const wave3Parts: PartId[] = ["PIANO", "RHODES", "STRINGS", "PAD", "SYNTH", "LEAD", "BELL", "BASS"];
+    const restored: Partial<Record<PartId, Wave3State>> = {};
+    for (const part of wave3Parts) {
+      const rawPart = localStorage.getItem(`martt.wave3.${part}.v1`);
+      if (rawPart) restored[part] = JSON.parse(rawPart) as Wave3State;
+    }
     const raw = localStorage.getItem("martt.wave3.v1");
     if (raw) {
       const saved = JSON.parse(raw) as Wave3State;
-      store.update((draft) => { draft.wave3 = saved; });
-      store.update((draft) => { draft.wave3ByPart[draft.ui.activePart] = structuredClone(saved); });
-      wave3.applyState(saved);
+      restored.PIANO ??= saved;
     }
+    if (Object.keys(restored).length) store.update((draft) => {
+      for (const [part, saved] of Object.entries(restored) as [PartId, Wave3State][]) draft.wave3ByPart[part] = structuredClone(saved);
+      const active = draft.ui.activePart;
+      draft.wave3 = structuredClone(draft.wave3ByPart[active] ?? draft.wave3);
+    });
+    wave3.applyState(store.get().wave3);
   } catch {
     /* preset Wave-3 opcional; mantém Init Synth se o armazenamento estiver inválido */
   }
@@ -1988,6 +2003,11 @@ async function bootEngine(): Promise<void> {
   const initialTone = initial.parts.find((part) => part.instrumentId);
   if (initialTone) store.patchUi({ activePart: initialTone.id });
   await applyPresetToEngine(initial, true);
+  const activeWave3 = store.get().wave3ByPart[store.get().ui.activePart];
+  if (activeWave3) {
+    store.update((draft) => { draft.wave3 = structuredClone(activeWave3); });
+    wave3.applyState(activeWave3);
+  }
 
   // Não renderiza todos os timbres em paralelo no boot: isso monopoliza a
   // thread principal e causa travamentos/estalos. O preset ativo já foi
