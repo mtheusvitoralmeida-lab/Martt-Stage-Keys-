@@ -132,6 +132,8 @@ export interface Sf2BankInfo {
   demo?: boolean;
   /** false quando o binário do banco não pôde ser gravado localmente */
   persisted?: boolean;
+  /** impressão digital local para evitar importar o mesmo binário novamente */
+  fingerprint?: string;
 }
 
 export interface Sf2PresetInfo {

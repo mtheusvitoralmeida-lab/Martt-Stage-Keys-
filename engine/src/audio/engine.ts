@@ -368,6 +368,12 @@ export class MarttEngine {
   setPartInstrument(part: PartId, instrument: InstrumentDef | null): void {
     const p = this.parts.get(part);
     if (!p) return;
+    if (p.instrument !== instrument) {
+      for (const voice of [...p.voices]) {
+        if (voice.releaseAt === null) this.releaseVoice(p, voice);
+      }
+      p.lastPitch = null;
+    }
     p.instrument = instrument;
     // Converte os PCM fora do caminho crítico do Note On. Assim a primeira
     // tecla de um SF2 recém-selecionado não precisa criar AudioBuffer em tempo
@@ -388,7 +394,7 @@ export class MarttEngine {
     const p = this.parts.get(part);
     if (!p) return;
     p.panValue = Math.max(-1, Math.min(1, pan));
-    p.pan.pan.value = p.panValue;
+    p.pan.pan.setTargetAtTime(p.panValue, this.ctx.currentTime, 0.006);
   }
 
   setPartToneEq(part: PartId, state: Partial<ToneEqState>): void {
@@ -399,16 +405,17 @@ export class MarttEngine {
       lowFc: 110, lowMidFc: 360, midFc: 1400, highFc: 5200,
       ...state,
     };
-    p.toneEq.low.gain.value = s.on ? s.low : 0;
-    p.toneEq.low.frequency.value = s.lowFc;
-    p.toneEq.lowMid.gain.value = s.on ? s.lowMid : 0;
-    p.toneEq.lowMid.frequency.value = s.lowMidFc;
+    const now = this.ctx.currentTime;
+    p.toneEq.low.gain.setTargetAtTime(s.on ? Math.max(-24, Math.min(24, s.low)) : 0, now, 0.012);
+    p.toneEq.low.frequency.setTargetAtTime(Math.max(30, Math.min(18000, s.lowFc)), now, 0.012);
+    p.toneEq.lowMid.gain.setTargetAtTime(s.on ? Math.max(-24, Math.min(24, s.lowMid)) : 0, now, 0.012);
+    p.toneEq.lowMid.frequency.setTargetAtTime(Math.max(60, Math.min(18000, s.lowMidFc)), now, 0.012);
     p.toneEq.lowMid.Q.value = 0.8;
-    p.toneEq.mid.gain.value = s.on ? s.mid : 0;
-    p.toneEq.mid.frequency.value = s.midFc;
+    p.toneEq.mid.gain.setTargetAtTime(s.on ? Math.max(-24, Math.min(24, s.mid)) : 0, now, 0.012);
+    p.toneEq.mid.frequency.setTargetAtTime(Math.max(100, Math.min(18000, s.midFc)), now, 0.012);
     p.toneEq.mid.Q.value = 0.9;
-    p.toneEq.high.gain.value = s.on ? s.high : 0;
-    p.toneEq.high.frequency.value = s.highFc;
+    p.toneEq.high.gain.setTargetAtTime(s.on ? Math.max(-24, Math.min(24, s.high)) : 0, now, 0.012);
+    p.toneEq.high.frequency.setTargetAtTime(Math.max(1000, Math.min(20000, s.highFc)), now, 0.012);
   }
 
   setPartMute(part: PartId, mute: boolean): void {

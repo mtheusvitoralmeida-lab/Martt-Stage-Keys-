@@ -28,6 +28,17 @@ import type {
 const LIB_KEY = "martt.library.v1";
 const STARTER_SF2_FILE = "MARTT-STAGE-BANK.sf2";
 
+function bytesFingerprint(bytes: ArrayBuffer): string {
+  const data = new Uint8Array(bytes);
+  let hash = 2166136261;
+  const step = Math.max(1, Math.floor(data.length / 4096));
+  for (let i = 0; i < data.length; i += step) {
+    hash ^= data[i];
+    hash = Math.imul(hash, 16777619);
+  }
+  return `${bytes.byteLength.toString(16)}-${(hash >>> 0).toString(16)}`;
+}
+
 export interface LibraryItem {
   id: string;
   name: string;
@@ -42,6 +53,7 @@ export interface LibraryItem {
   favorite: boolean;
   imported: boolean;
   addedAt: number;
+  sf2Fingerprint?: string;
 }
 
 export interface LibraryPersist {
@@ -224,6 +236,13 @@ export class Library {
     fileName: string,
     source: "file" | "demo" = "file",
   ): Promise<Sf2ImportResult> {
+    const fingerprint = bytesFingerprint(bytes);
+    const duplicate = this.banks.find((bank) => bank.fingerprint === fingerprint);
+    if (duplicate) {
+      const items = this.items.filter((item) => item.sf2Id === duplicate.id);
+      const presets = items.map((item) => duplicate.presets[item.presetIndex ?? 0]).filter(Boolean);
+      return { bank: duplicate, items, presets, persisted: duplicate.persisted !== false };
+    }
     const doc = parseSf2(bytes);
     validateSf2Document(doc);
     const id = `sf2-${Date.now().toString(36)}-${Math.floor(Math.random() * 1e4).toString(36)}`;
@@ -244,6 +263,7 @@ export class Library {
       importedAt: Date.now(),
       demo: source === "demo",
       persisted,
+      fingerprint,
     };
 
     const items: LibraryItem[] = infos.map((p, index) => ({
@@ -263,6 +283,7 @@ export class Library {
       favorite: false,
       imported: source === "file",
       addedAt: Date.now(),
+      sf2Fingerprint: fingerprint,
     }));
 
     this.banks = [bank, ...this.banks.filter((b) => b.id !== id)];
