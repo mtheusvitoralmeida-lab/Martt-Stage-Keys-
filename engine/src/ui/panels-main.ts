@@ -58,6 +58,7 @@ export interface PanelActions {
   savePresetAs(): void;
   editActiveTimbre(): void;
   editPartTimbre(part: PartId): void;
+  resetPartTimbre(part: PartId): void;
   assignInstrument(part: PartId, itemId: string): void;
   sustainOn(): boolean;
   haptic(kind: "light" | "medium" | "heavy"): void;
@@ -382,11 +383,11 @@ export function buildMixerPanel(deps: PanelDeps): Panel {
   mappingMenu.appendChild(mappingTitle);
   mappingMenu.appendChild(mappingTarget);
   mappingMenu.appendChild(mappingActions);
-  function openMappingMenu(target: string, label: string, extra?: { label: string; run: () => void }): void {
+  function openMappingMenu(target: string, label: string, extras: { label: string; run: () => void }[] = []): void {
     mappingTargetId = target;
     mappingTarget.textContent = label;
     mappingActions.textContent = "";
-    if (extra) {
+    for (const extra of extras) {
       mappingActions.appendChild(toggleButton(extra.label, () => {
         extra.run();
         mappingMenu.classList.remove("visible");
@@ -459,7 +460,18 @@ export function buildMixerPanel(deps: PanelDeps): Panel {
       onLongPress: () => openMappingMenu(
         target,
         `${FADER_LABEL[id]} · controle independente`,
-        isPart ? { label: "ABRIR WAVE-3", run: () => deps.actions.editPartTimbre(id as PartId) } : undefined,
+        isPart ? [
+          { label: "ABRIR WAVE-3", run: () => deps.actions.editPartTimbre(id as PartId) },
+          { label: "ESCOLHER TIMBRE", run: () => openPicker(id as PartId) },
+          {
+            label: "EXCLUIR CONFIG.",
+            run: () => {
+              if (confirm(`Restaurar a configuração individual de ${FADER_LABEL[id]}?`)) {
+                deps.actions.resetPartTimbre(id as PartId);
+              }
+            },
+          },
+        ] : [],
       ),
       onHaptic: (kind) => deps.actions.haptic(kind),
     });

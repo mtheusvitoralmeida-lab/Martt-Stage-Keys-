@@ -1162,6 +1162,17 @@ const panelDeps: PanelDeps = {
       store.patchUi({ tab: "WAVE3", status: `WAVE-3 · ${part}` });
       void bridge.mirrorSave(`martt.wave3.${part}.v1`, JSON.stringify(saved));
     },
+    resetPartTimbre(part) {
+      const reset = structuredClone(DEFAULT_WAVE3_STATE);
+      store.update((d) => {
+        d.wave3ByPart[part] = structuredClone(reset);
+        if (d.ui.activePart === part) d.wave3 = structuredClone(reset);
+      });
+      if (store.get().ui.activePart === part) wave3.applyState(reset);
+      void bridge.mirrorSave(`martt.wave3.${part}.v1`, JSON.stringify(reset));
+      schedulePersist();
+      toast(`CONFIGURAÇÃO ${part} RESTAURADA`);
+    },
     assignInstrument(part, itemId) {
       store.patchUi({ activePart: part });
       void assignInstrumentToPart(part, itemId);

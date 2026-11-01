@@ -3165,7 +3165,7 @@ body.learning .btn {
 @media (max-width:560px) { .wave3-quick { width:40px; padding:0; font-size:8px; } }
 
 /* Designs independentes: a cor é visual e não interfere no grafo de áudio. */
-#martt-root { --wave3-module: #080B08; --station-module: #0e3b22; }
+#martt-root { --wave3-module: #0b2a50; --station-module: #0e3b22; }
 .panel-wave3 { background: linear-gradient(155deg, color-mix(in srgb, var(--wave3-module) 92%, #061120) 0%, color-mix(in srgb, var(--wave3-module) 62%, #07131f) 48%, #061120 100%); border-color: color-mix(in srgb, var(--wave3-module) 76%, #82dfff); }
 .panel-station { background: linear-gradient(145deg, color-mix(in srgb, var(--station-module) 88%, #060a07), #060a07 72%); }
 .st-header { border-color: color-mix(in srgb, var(--station-module) 80%, #84ffa8); }
