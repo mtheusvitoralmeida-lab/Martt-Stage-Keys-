@@ -292,6 +292,50 @@ export function createSelfTest(deps: SelfTestDeps) {
       return `-45 dB → ${quiet.toFixed(4)} · -3 dB → ${loud.toFixed(4)}`;
     });
 
+    await check("audio.polifonia-note-off", async () => {
+      await deps.assign("PIANO", "factory.grand-piano");
+      deps.routeNoteOn(60, 100);
+      deps.routeNoteOn(64, 100);
+      deps.routeNoteOn(67, 100);
+      await wait(120);
+      const active = engine.parts.get("PIANO")?.voices.length ?? 0;
+      deps.routeNoteOff(60);
+      deps.routeNoteOff(64);
+      deps.routeNoteOff(67);
+      await wait(900);
+      const released = engine.parts.get("PIANO")?.voices.length ?? 0;
+      expect(active >= 3, `apenas ${active} vozes simultâneas`);
+      expect(released === 0, `${released} vozes ficaram presas após Note Off`);
+      return `${active} vozes · ${released} após release`;
+    });
+
+    await check("audio.sustain-attack-release", async () => {
+      await deps.assign("PIANO", "factory.grand-piano");
+      deps.injectMidi([0xb0, 64, 127]);
+      deps.routeNoteOn(60, 100);
+      await wait(80);
+      const sounding = engine.parts.get("PIANO")?.voices.length ?? 0;
+      deps.routeNoteOff(60);
+      const held = engine.parts.get("PIANO")?.voices.some((voice) => voice.sustained) ?? false;
+      deps.injectMidi([0xb0, 64, 0]);
+      await wait(900);
+      const released = engine.parts.get("PIANO")?.voices.length ?? 0;
+      expect(sounding > 0, "ataque não criou voz");
+      expect(held, "sustain não manteve a voz após Note Off");
+      expect(released === 0, `${released} vozes após release do sustain`);
+      return `ataque ${sounding > 0 ? "OK" : "falhou"} · sustain · release`;
+    });
+
+    await check("audio.troca-rapida-de-instrumento", async () => {
+      await deps.assign("PIANO", "factory.grand-piano");
+      const first = await playAndMeasure(60, 100, 100);
+      await deps.assign("PIANO", "factory.warm-rhodes");
+      const second = await playAndMeasure(60, 100, 100);
+      expect(first > 0.01 && second > 0.01, `picos ${first.toFixed(4)} → ${second.toFixed(4)}`);
+      expect((engine.parts.get("PIANO")?.voices.length ?? 0) === 0, "voz antiga ficou presa");
+      return `troca rápida · ${first.toFixed(3)} → ${second.toFixed(3)}`;
+    });
+
     // --------------------------------------------------------------- efeitos
     await check("fx.eq-low-shelf", async () => {
       const flat = await renderUnit(
