@@ -32,7 +32,20 @@ const result = await build({
   logLevel: "warning",
 });
 
+const workerResult = await build({
+  entryPoints: [resolve(engineDir, "sf2", "worker.ts")],
+  bundle: true,
+  format: "iife",
+  target: ["es2020"],
+  platform: "browser",
+  minify: true,
+  legalComments: "none",
+  write: false,
+  logLevel: "warning",
+});
+
 const js = result.outputFiles[0].text;
+const workerJs = workerResult.outputFiles[0].text;
 const css = readFileSync(cssPath, "utf8");
 
 let demoScript = "";
@@ -63,6 +76,7 @@ ${css}
 </head>
 <body>
 <div id="martt-root"></div>
+<script>window.MARTT_SF2_WORKER_SOURCE = ${JSON.stringify(workerJs)};</script>
 ${demoScript}
 <script>
 ${js}

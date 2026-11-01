@@ -17,6 +17,7 @@ import {
   type Sf2Document,
 } from "../sf2/parser";
 import { idbDelete, idbGet, idbKeys, idbPut } from "./idb";
+import { Sf2WorkerClient } from "../sf2/worker-client";
 import type {
   InstrumentDef,
   PcmBuffer,
@@ -96,6 +97,8 @@ export class Library {
   /** Cada banco tem seu próprio cache: sampleIndex=0 em bancos diferentes não é a mesma amostra. */
   private pcmCaches = new Map<string, Map<string, PcmBuffer>>();
   private loading = new Map<string, Promise<InstrumentDef | null>>();
+  private readonly sf2Worker = new Sf2WorkerClient();
+  private readonly sessionBytes = new Map<string, ArrayBuffer>();
 
   constructor() {
     this.items = FACTORY_SPECS.map((spec) => ({
@@ -219,7 +222,7 @@ export class Library {
         this.instruments.set(id, inst);
         return inst;
       }
-      const doc = await this.getDoc(item.sf2Id!);
+      const doc = await this.getDoc(item.sf2Id!, id);
       if (!doc) return null;
       onProgress?.(`CARREGANDO ${item.name}…`);
       const pcmCache = this.pcmCaches.get(item.sf2Id!) ?? new Map<string, PcmBuffer>();
@@ -240,16 +243,26 @@ export class Library {
     }
   }
 
-  private async getDoc(sf2Id: string): Promise<Sf2Document | null> {
+  private async getDoc(sf2Id: string, requestId?: string): Promise<Sf2Document | null> {
     const cached = this.docs.get(sf2Id);
     if (cached) return cached;
-    const buf = await idbGet(`sf2:${sf2Id}`);
+    const buf = this.sessionBytes.get(sf2Id) ?? (await idbGet(`sf2:${sf2Id}`));
     if (!buf) return null;
-    // Entrega uma oportunidade de pintura antes do parse, que é CPU-bound.
-    // O parser continua no mesmo contexto para preservar compatibilidade com
-    // WebView e não introduzir cópias de buffers entre threads.
-    await new Promise<void>((resolve) => setTimeout(resolve, 0));
-    const doc = parseSf2(buf);
+    const workerBytes = buf.slice(0);
+    const handle = this.sf2Worker.parse(sf2Id, workerBytes);
+    let doc: Sf2Document;
+    if (handle) {
+      try {
+        doc = await handle.promise;
+      } catch (error) {
+        if (requestId) this.loading.delete(requestId);
+        throw error;
+      }
+    } else {
+      // Fallback para WebViews sem Worker ou Blob URL.
+      await new Promise<void>((resolve) => setTimeout(resolve, 0));
+      doc = parseSf2(buf);
+    }
     this.docs.set(sf2Id, doc);
     return doc;
   }
@@ -269,8 +282,10 @@ export class Library {
       const presets = items.map((item) => duplicate.presets[item.presetIndex ?? 0]).filter(Boolean);
       return { bank: duplicate, items, presets, persisted: duplicate.persisted !== false };
     }
-    const doc = parseSf2(bytes);
-    validateSf2Document(doc);
+    const workerBytes = bytes.slice(0);
+    const workerHandle = this.sf2Worker.parse(`import-${Date.now()}`, workerBytes);
+    const doc = workerHandle ? await workerHandle.promise : parseSf2(bytes);
+    if (!workerHandle) validateSf2Document(doc);
     const id = `sf2-${Date.now().toString(36)}-${Math.floor(Math.random() * 1e4).toString(36)}`;
     // o binário é gravado no IndexedDB; se isso falhar o banco ainda toca nesta
     // sessão, mas não sobrevive a um recarregamento — o chamador é avisado.
@@ -279,6 +294,7 @@ export class Library {
     // preset desse banco for selecionado. Sem persistência, preservamos o doc
     // nesta sessão para que o som continue tocável sem recarregar o arquivo.
     if (!persisted) this.docs.set(id, doc);
+    if (!persisted) this.sessionBytes.set(id, bytes.slice(0));
 
     const infos = presetInfoList(doc);
     const bank: Sf2BankInfo = {
@@ -357,6 +373,7 @@ export class Library {
       if (this.bank(sf2Id)?.persisted === false) continue;
       this.docs.delete(sf2Id);
       this.pcmCaches.delete(sf2Id);
+      this.sessionBytes.delete(sf2Id);
       banks++;
     }
     return { instruments, banks };
@@ -405,6 +422,7 @@ export class Library {
       this.banks = this.banks.filter((b) => b.id !== item.sf2Id);
       this.docs.delete(item.sf2Id);
       this.pcmCaches.delete(item.sf2Id);
+      this.sessionBytes.delete(item.sf2Id);
     }
     this.persist();
   }
@@ -416,6 +434,7 @@ export class Library {
     this.banks = this.banks.filter((b) => b.id !== sf2Id);
     this.docs.delete(sf2Id);
     this.pcmCaches.delete(sf2Id);
+    this.sessionBytes.delete(sf2Id);
     this.persist();
   }
 
