@@ -3165,7 +3165,7 @@ body.learning .btn {
 @media (max-width:560px) { .wave3-quick { width:40px; padding:0; font-size:8px; } }
 
 /* Designs independentes: a cor é visual e não interfere no grafo de áudio. */
-#martt-root { --wave3-module: #0b2a50; --station-module: #0e3b22; }
+#martt-root { --wave3-module: #080B08; --station-module: #0e3b22; }
 .panel-wave3 { background: linear-gradient(155deg, color-mix(in srgb, var(--wave3-module) 92%, #061120) 0%, color-mix(in srgb, var(--wave3-module) 62%, #07131f) 48%, #061120 100%); border-color: color-mix(in srgb, var(--wave3-module) 76%, #82dfff); }
 .panel-station { background: linear-gradient(145deg, color-mix(in srgb, var(--station-module) 88%, #060a07), #060a07 72%); }
 .st-header { border-color: color-mix(in srgb, var(--station-module) 80%, #84ffa8); }
@@ -3174,6 +3174,81 @@ body.learning .btn {
 .module-design-row { display:flex; align-items:center; gap:8px; margin:8px 0; }
 .module-design-hex { flex:1; min-height:36px; border:1px solid var(--accent-dim); border-radius:8px; background:#07110b; color:#dfffe8; padding:0 10px; font:800 12px ui-monospace,monospace; text-transform:uppercase; }
 .module-design-color { width:48px; height:36px; padding:2px; border:1px solid var(--accent-dim); border-radius:8px; background:#07110b; }
+
+/* ================================================================
+   WAVE-3 · identidade visual Verde Neon isolada do restante do app
+   ================================================================ */
+.panel-wave3 {
+  --wave3-neon: #39FF14;
+  --wave3-green: #00C853;
+  --wave3-bg: #080B08;
+  --wave3-panel: #111811;
+  --wave3-border: #263D29;
+  --wave3-muted: #A0A0A0;
+  color: #FFFFFF;
+  background: linear-gradient(155deg, var(--wave3-bg) 0%, #0b100b 52%, #050705 100%);
+  border-color: var(--wave3-border);
+  box-shadow: inset 0 1px 0 rgba(57,255,20,.14), 0 18px 55px rgba(0,0,0,.5);
+}
+.panel-wave3 .wave3-header { border-bottom-color: rgba(57,255,20,.32); }
+.panel-wave3 .wave3-close,
+.panel-wave3 .wave3-actions button,
+.panel-wave3 .wave3-preset,
+.panel-wave3 .wave3-waveform,
+.panel-wave3 .wave3-power {
+  border-color: var(--wave3-border);
+  background: #0b110b;
+  color: #FFFFFF;
+}
+.panel-wave3 .wave3-close:hover,
+.panel-wave3 .wave3-actions button:hover,
+.panel-wave3 .wave3-preset:focus-visible,
+.panel-wave3 .wave3-waveform:focus-visible,
+.panel-wave3 .wave3-power:hover {
+  border-color: var(--wave3-neon);
+  box-shadow: 0 0 12px rgba(57,255,20,.18);
+  outline: none;
+}
+.panel-wave3 .wave3-eyebrow,
+.panel-wave3 .wave3-channel,
+.panel-wave3 .wave3-scope-label,
+.panel-wave3 .wave3-section-title,
+.panel-wave3 .wave3-readout,
+.panel-wave3 .knob-readout { color: var(--wave3-neon); }
+.panel-wave3 .wave3-channel { text-shadow: 0 0 8px rgba(57,255,20,.45); }
+.panel-wave3 .wave3-enable.on,
+.panel-wave3 .wave3-save,
+.panel-wave3 .wave3-quick.on {
+  background: var(--wave3-neon) !important;
+  border-color: var(--wave3-neon) !important;
+  color: #061006 !important;
+  box-shadow: 0 0 16px rgba(57,255,20,.3);
+}
+.panel-wave3 .wave3-save { background: #063d1d !important; color: #FFFFFF; }
+.panel-wave3 .wave3-scope {
+  border-color: var(--wave3-border);
+  background: #0b110b;
+  box-shadow: inset 0 0 18px rgba(0,0,0,.45);
+}
+.panel-wave3 .wave3-scope-path { stroke: var(--wave3-neon); filter: drop-shadow(0 0 4px rgba(57,255,20,.6)); }
+.panel-wave3 .wave3-section {
+  border-color: var(--wave3-border);
+  border-top-color: var(--wave3-green) !important;
+  background: linear-gradient(145deg, #172117, var(--wave3-panel));
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.04), 0 0 14px rgba(0,0,0,.22);
+}
+.panel-wave3 .wave3-section-subtitle,
+.panel-wave3 .knob-label { color: var(--wave3-muted); }
+.panel-wave3 .wave3-power { color: var(--wave3-neon); border-color: var(--wave3-neon); }
+.panel-wave3 .wave3-power:hover { background: rgba(57,255,20,.1); }
+.panel-wave3 .knob:hover,
+.panel-wave3 .knob.dragging { border-color: rgba(57,255,20,.45); background: rgba(57,255,20,.05); }
+.panel-wave3 .knob-arc-value { stroke: var(--wave3-neon); filter: drop-shadow(0 0 6px rgba(57,255,20,.72)); }
+.panel-wave3 .knob-dot { fill: var(--wave3-neon); filter: drop-shadow(0 0 4px rgba(57,255,20,.9)); }
+.panel-wave3 .knob-indicator,
+.panel-wave3 .knob.dragging .knob-indicator { stroke: #FFFFFF; }
+.panel-wave3 .wave3-design { border-color: var(--wave3-neon) !important; color: var(--wave3-neon) !important; }
+.panel-wave3 .wave3-design:hover { background: rgba(57,255,20,.1); box-shadow: 0 0 12px rgba(57,255,20,.2); }
 .module-design-palette { display:grid; grid-template-columns:repeat(6,minmax(0,1fr)); gap:6px; margin:8px 0 10px; }
 .module-design-swatch { min-height:30px; border:1px solid rgba(255,255,255,.32); border-radius:7px; cursor:pointer; box-shadow:inset 0 1px rgba(255,255,255,.18); }
 @media (max-width:560px) { .st-design-btn { font-size:7px; padding:0 5px; } .module-design-palette { grid-template-columns:repeat(3,minmax(0,1fr)); } }
