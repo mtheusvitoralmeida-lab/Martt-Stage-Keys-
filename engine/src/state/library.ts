@@ -370,18 +370,27 @@ export class Library {
   }
 }
 
+/**
+ * A ordem é intencional: "Synth Strings" deve ser STRINGS, "Synth Square"
+ * deve ser LEAD e "Sweep Pad" deve ser PAD. A categoria é derivada do nome
+ * real do preset/instrumento, sem renomear o item exibido ao músico.
+ */
 const CATEGORY_HINTS: [RegExp, SoundCategory][] = [
-  [/piano|grand|steinway/i, "PIANO"],
-  [/rhodes|electric piano|tine|wurli|e\.?p\b/i, "RHODES"],
+  [/piano|grand|upright|steinway/i, "PIANO"],
+  [/rhodes|electric piano|tine|wurl|wurli|wurlitzer|(?:^|\s)e\.?p\b/i, "RHODES"],
+  [/bell|chime|glocken|celesta|music\s*box|tubular/i, "BELL"],
   [/string|violin|viola|cello|ensemble|orchestr/i, "STRINGS"],
-  [/pad|choir|warm|atmos/i, "PAD"],
-  [/synth|analog|saw|poly/i, "SYNTH"],
-  [/lead|solo|glide|mono/i, "LEAD"],
-  [/bell|chime|glocken|celesta/i, "BELL"],
+  [/lead|solo|glide|square|calliope|mono/i, "LEAD"],
+  [/pad|choir|warm|atmos|new\s*age|sweep/i, "PAD"],
+  [/synth|analog|saw|poly|fifths/i, "SYNTH"],
   [/bass|sub/i, "BASS"],
 ];
 
-function guessFromName(name: string): SoundCategory {
+export function classifySoundCategory(name: string): SoundCategory {
   for (const [re, cat] of CATEGORY_HINTS) if (re.test(name)) return cat;
   return "OTHER";
+}
+
+function guessFromName(name: string): SoundCategory {
+  return classifySoundCategory(name);
 }

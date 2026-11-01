@@ -7,6 +7,7 @@ import {
   presetInfoList,
   timecentsToSeconds,
 } from "../../engine/src/sf2/parser";
+import { classifySoundCategory } from "../../engine/src/state/library";
 import { buildSf2 } from "../../engine/src/sf2/writer";
 
 const SR = 22050;
@@ -112,5 +113,14 @@ describe("SF2 — escritor e parser", () => {
     expect(centibelsToGain(0)).toBeCloseTo(1, 5);
     expect(centibelsToGain(100)).toBeLessThan(centibelsToGain(50));
     expect(centibelsToGain(100)).toBeCloseTo(0.316, 2);
+  });
+
+  it("classifica nomes compostos sem confundir famílias de timbres", () => {
+    expect(classifySoundCategory("Synth Strings 1")).toBe("STRINGS");
+    expect(classifySoundCategory("Sweep Pad")).toBe("PAD");
+    expect(classifySoundCategory("Synth Square")).toBe("LEAD");
+    expect(classifySoundCategory("Synth Pad Choir")).toBe("PAD");
+    expect(classifySoundCategory("FM Electric Piano")).toBe("PIANO");
+    expect(classifySoundCategory("Rhodes Bell EP")).toBe("RHODES");
   });
 });
