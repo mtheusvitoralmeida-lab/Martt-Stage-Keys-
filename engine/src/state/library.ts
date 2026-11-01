@@ -255,8 +255,11 @@ export class Library {
       try {
         doc = await handle.promise;
       } catch (error) {
-        if (requestId) this.loading.delete(requestId);
-        throw error;
+        if (error instanceof Error && error.message.includes("cancelada")) throw error;
+        // Falha de inicialização/runtime do Worker: tenta o caminho legado.
+        // Arquivos inválidos continuam falhando no parser principal com a
+        // mensagem de formato correspondente.
+        doc = parseSf2(buf);
       }
     } else {
       // Fallback para WebViews sem Worker ou Blob URL.
@@ -284,7 +287,17 @@ export class Library {
     }
     const workerBytes = bytes.slice(0);
     const workerHandle = this.sf2Worker.parse(`import-${Date.now()}`, workerBytes);
-    const doc = workerHandle ? await workerHandle.promise : parseSf2(bytes);
+    let doc: Sf2Document;
+    if (workerHandle) {
+      try {
+        doc = await workerHandle.promise;
+      } catch (error) {
+        if (error instanceof Error && error.message.includes("cancelada")) throw error;
+        doc = parseSf2(bytes);
+      }
+    } else {
+      doc = parseSf2(bytes);
+    }
     if (!workerHandle) validateSf2Document(doc);
     const id = `sf2-${Date.now().toString(36)}-${Math.floor(Math.random() * 1e4).toString(36)}`;
     // o binário é gravado no IndexedDB; se isso falhar o banco ainda toca nesta
