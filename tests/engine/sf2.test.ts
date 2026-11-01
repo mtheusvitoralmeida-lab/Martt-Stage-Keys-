@@ -177,4 +177,12 @@ describe("SF2 — escritor e parser", () => {
     expect(library.runtimeStats().pendingDocumentLoads).toBe(0);
     expect(library.runtimeStats().pendingLoads).toBe(0);
   });
+
+  it("permite pré-carregar um preset escolhido sem trocar a parte ativa", async () => {
+    const library = new Library();
+    const result = await library.importSf2(makeSf2().buffer.slice(0) as ArrayBuffer, "preload.sf2");
+    expect(await library.preload(result.items[1].id)).toBe(true);
+    expect(library.getSync(result.items[1].id)?.name).toBe("Test Bass");
+    expect(library.runtimeStats().pendingLoads).toBe(0);
+  });
 });

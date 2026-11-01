@@ -246,6 +246,11 @@ export class Library {
     }
   }
 
+  /** Aquece um preset escolhido pelo setlist sem alterar a parte ativa. */
+  async preload(id: string, onProgress?: ProgressFn): Promise<boolean> {
+    return (await this.ensure(id, onProgress)) !== null;
+  }
+
   private async getDoc(sf2Id: string): Promise<Sf2Document | null> {
     const cached = this.docs.get(sf2Id);
     if (cached) return cached;
