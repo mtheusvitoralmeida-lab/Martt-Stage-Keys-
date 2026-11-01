@@ -86,7 +86,8 @@ export class Library {
   banks: Sf2BankInfo[] = [];
   private instruments = new Map<string, InstrumentDef>();
   private docs = new Map<string, Sf2Document>();
-  private pcmCache = new Map<string, PcmBuffer>();
+  /** Cada banco tem seu próprio cache: sampleIndex=0 em bancos diferentes não é a mesma amostra. */
+  private pcmCaches = new Map<string, Map<string, PcmBuffer>>();
   private loading = new Map<string, Promise<InstrumentDef | null>>();
 
   constructor() {
@@ -202,9 +203,11 @@ export class Library {
       const doc = await this.getDoc(item.sf2Id!);
       if (!doc) return null;
       onProgress?.(`CARREGANDO ${item.name}…`);
+      const pcmCache = this.pcmCaches.get(item.sf2Id!) ?? new Map<string, PcmBuffer>();
+      this.pcmCaches.set(item.sf2Id!, pcmCache);
       const inst = buildPresetInstrument(doc, item.presetIndex ?? 0, {
         sf2Id: item.sf2Id!,
-        cache: this.pcmCache,
+        cache: pcmCache,
       });
       this.instruments.set(id, inst);
       return inst;
@@ -249,7 +252,10 @@ export class Library {
     // o binário é gravado no IndexedDB; se isso falhar o banco ainda toca nesta
     // sessão, mas não sobrevive a um recarregamento — o chamador é avisado.
     const persisted = await idbPut(`sf2:${id}`, bytes);
-    this.docs.set(id, doc);
+    // Com IndexedDB disponível, o documento será reanalisado somente quando um
+    // preset desse banco for selecionado. Sem persistência, preservamos o doc
+    // nesta sessão para que o som continue tocável sem recarregar o arquivo.
+    if (!persisted) this.docs.set(id, doc);
 
     const infos = presetInfoList(doc);
     const bank: Sf2BankInfo = {
@@ -290,6 +296,47 @@ export class Library {
     this.items = [...this.items, ...items];
     this.persist();
     return { bank, items, presets: infos, persisted };
+  }
+
+  /**
+   * Descarta instrumentos e documentos que não pertencem às partes ativas.
+   * O binário persistido continua no IndexedDB; assim a próxima seleção não
+   * perde a biblioteca, apenas refaz a análise sob demanda.
+   */
+  releaseUnused(keepInstrumentIds: Iterable<string>): { instruments: number; banks: number } {
+    const keep = new Set(keepInstrumentIds);
+    const releasedSf2 = new Set<string>();
+    let instruments = 0;
+    for (const [id] of this.instruments) {
+      if (keep.has(id)) continue;
+      const item = this.get(id);
+      this.instruments.delete(id);
+      instruments++;
+      if (item?.sf2Id) releasedSf2.add(item.sf2Id);
+    }
+
+    const inUseSf2 = new Set<string>();
+    for (const id of keep) {
+      const item = this.get(id);
+      if (item?.sf2Id) inUseSf2.add(item.sf2Id);
+    }
+    for (const [id] of this.loading) {
+      const libraryItem = this.get(id);
+      if (libraryItem?.sf2Id) inUseSf2.add(libraryItem.sf2Id);
+    }
+
+    let banks = 0;
+    const loadedSf2 = new Set([...releasedSf2, ...this.docs.keys(), ...this.pcmCaches.keys()]);
+    for (const sf2Id of loadedSf2) {
+      if (inUseSf2.has(sf2Id)) continue;
+      // Sem IndexedDB não há como reconstruir o documento nesta sessão.
+      // Mantemos esse caso em memória e o chamador já recebe persisted=false.
+      if (this.bank(sf2Id)?.persisted === false) continue;
+      this.docs.delete(sf2Id);
+      this.pcmCaches.delete(sf2Id);
+      banks++;
+    }
+    return { instruments, banks };
   }
 
   /** Espelho serializado da biblioteca para o shell nativo. */
@@ -334,9 +381,7 @@ export class Library {
       await idbDelete(`sf2:${item.sf2Id}`);
       this.banks = this.banks.filter((b) => b.id !== item.sf2Id);
       this.docs.delete(item.sf2Id);
-      for (const key of [...this.pcmCache.keys()]) {
-        if (key.startsWith(`${item.sf2Id}`)) this.pcmCache.delete(key);
-      }
+      this.pcmCaches.delete(item.sf2Id);
     }
     this.persist();
   }
@@ -347,6 +392,7 @@ export class Library {
     await idbDelete(`sf2:${sf2Id}`);
     this.banks = this.banks.filter((b) => b.id !== sf2Id);
     this.docs.delete(sf2Id);
+    this.pcmCaches.delete(sf2Id);
     this.persist();
   }
 

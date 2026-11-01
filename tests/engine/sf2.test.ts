@@ -9,6 +9,7 @@ import {
 } from "../../engine/src/sf2/parser";
 import { classifySoundCategory } from "../../engine/src/state/library";
 import { buildSf2 } from "../../engine/src/sf2/writer";
+import { Library } from "../../engine/src/state/library";
 
 const SR = 22050;
 
@@ -122,5 +123,22 @@ describe("SF2 — escritor e parser", () => {
     expect(classifySoundCategory("Synth Pad Choir")).toBe("PAD");
     expect(classifySoundCategory("FM Electric Piano")).toBe("PIANO");
     expect(classifySoundCategory("Rhodes Bell EP")).toBe("RHODES");
+  });
+
+  it("deduplica o mesmo banco e mantém áudio quando IndexedDB não está disponível", async () => {
+    const library = new Library();
+    const bytes = makeSf2().buffer.slice(0) as ArrayBuffer;
+    const first = await library.importSf2(bytes, "teste.sf2");
+    const duplicate = await library.importSf2(bytes, "teste-copia.sf2");
+    expect(first.presets).toHaveLength(2);
+    expect(duplicate.bank.id).toBe(first.bank.id);
+    expect(library.banks).toHaveLength(1);
+
+    const item = first.items[0];
+    expect(await library.ensure(item.id)).not.toBeNull();
+    const released = library.releaseUnused([]);
+    expect(released.instruments).toBe(1);
+    // persisted=false exige manter o documento para a sessão atual.
+    expect(await library.ensure(item.id)).not.toBeNull();
   });
 });

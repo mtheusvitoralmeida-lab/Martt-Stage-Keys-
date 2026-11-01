@@ -287,6 +287,9 @@ async function applyPresetToEngine(preset: PresetData, loadInstruments = true): 
     if (generation !== presetLoadGeneration) return;
     engine.setPartInstrument(part.id, inst);
   }
+  library.releaseUnused(
+    preset.parts.map((part) => part.instrumentId).filter((id): id is string => Boolean(id)),
+  );
   if (generation === presetLoadGeneration) busy(null);
 }
 
@@ -668,6 +671,12 @@ async function assignInstrumentToPart(part: PartId, itemId: string): Promise<voi
     if (p) p.instrumentId = itemId;
     d.preset.updatedAt = Date.now();
   });
+  library.releaseUnused(
+    store
+      .get()
+      .preset.parts.map((current) => current.instrumentId)
+      .filter((id): id is string => Boolean(id)),
+  );
   busy(null);
   toast(`${part}: ${inst.name.toUpperCase()}`);
   schedulePersist();
