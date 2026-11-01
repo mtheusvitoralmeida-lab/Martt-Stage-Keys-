@@ -3,6 +3,8 @@
  * Este módulo é puro (sem DOM, sem Web Audio) para poder ser testado em Node.
  */
 
+import type { Wave3State } from "./audio/wave3";
+
 export const PART_IDS = [
   "PIANO",
   "RHODES",
@@ -268,6 +270,8 @@ export interface PresetData {
   midi: MidiState;
   /** níveis do MASTER e do retorno de FX salvos junto do preset */
   master?: MasterState;
+  /** parâmetros Wave-3 isolados por parte e salvos no próprio preset */
+  wave3ByPart?: Partial<Record<PartId, Wave3State>>;
 }
 
 export interface MasterState {

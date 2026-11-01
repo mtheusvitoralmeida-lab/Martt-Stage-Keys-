@@ -187,7 +187,19 @@ function currentPreset(): PresetData {
   return {
     ...state.preset,
     master: { volumeDb: state.master.volumeDb, fxDb: state.master.fxDb },
+    wave3ByPart: structuredClone(state.wave3ByPart),
   };
+}
+
+function syncWave3FromPreset(preset: PresetData): void {
+  const map = preset.wave3ByPart ?? store.get().wave3ByPart;
+  const active = store.get().ui.activePart;
+  const saved = map[active] ?? store.get().wave3ByPart[active] ?? DEFAULT_WAVE3_STATE;
+  store.update((draft) => {
+    draft.wave3ByPart = structuredClone(map);
+    draft.wave3 = structuredClone(saved);
+  });
+  wave3.applyState(saved);
 }
 
 function persistCurrent(): void {
@@ -673,6 +685,7 @@ function loadPreset(id: string): void {
   const firstTone = loaded.parts.find((part) => part.instrumentId);
   store.replacePreset(loaded);
   if (firstTone) store.patchUi({ activePart: firstTone.id });
+  syncWave3FromPreset(loaded);
   store.patchUi({ status: `PRESET ${preset.name.toUpperCase()}` });
   void applyPresetToEngine(store.get().preset, true).then(() => schedulePersist());
 }
@@ -1022,9 +1035,12 @@ const panelDeps: PanelDeps = {
     },
     setActivePart(part) {
       store.patchUi({ activePart: part });
-      const next = store.get().wave3ByPart[part];
+      const next = store.get().preset.wave3ByPart?.[part] ?? store.get().wave3ByPart[part];
       if (next) {
-        store.update((draft) => { draft.wave3 = structuredClone(next); });
+        store.update((draft) => {
+          draft.wave3 = structuredClone(next);
+          draft.wave3ByPart[part] = structuredClone(next);
+        });
         wave3.applyState(next);
       }
     },
@@ -1157,6 +1173,7 @@ const panelDeps: PanelDeps = {
         d.ui.activePart = part;
         d.wave3 = structuredClone(saved);
         d.wave3ByPart[part] = structuredClone(saved);
+        d.preset.wave3ByPart = { ...(d.preset.wave3ByPart ?? {}), [part]: structuredClone(saved) };
       });
       wave3.applyState(saved);
       store.patchUi({ tab: "WAVE3", status: `WAVE-3 · ${part}` });
@@ -1167,6 +1184,7 @@ const panelDeps: PanelDeps = {
       store.update((d) => {
         d.wave3ByPart[part] = structuredClone(reset);
         if (d.ui.activePart === part) d.wave3 = structuredClone(reset);
+        d.preset.wave3ByPart = { ...(d.preset.wave3ByPart ?? {}), [part]: structuredClone(reset) };
       });
       if (store.get().ui.activePart === part) wave3.applyState(reset);
       void bridge.mirrorSave(`martt.wave3.${part}.v1`, JSON.stringify(reset));
@@ -1226,6 +1244,10 @@ const wave3PanelDeps: Wave3PanelDeps = {
     store.update((draft) => {
       mutate(draft.wave3);
       draft.wave3ByPart[draft.ui.activePart] = structuredClone(draft.wave3);
+      draft.preset.wave3ByPart = {
+        ...(draft.preset.wave3ByPart ?? {}),
+        [draft.ui.activePart]: structuredClone(draft.wave3),
+      };
     });
     wave3.applyState(store.get().wave3);
     void bridge.mirrorSave(`martt.wave3.${store.get().ui.activePart}.v1`, JSON.stringify(store.get().wave3));
@@ -2013,12 +2035,8 @@ async function bootEngine(): Promise<void> {
   store.replacePreset(initial);
   const initialTone = initial.parts.find((part) => part.instrumentId);
   if (initialTone) store.patchUi({ activePart: initialTone.id });
+  syncWave3FromPreset(initial);
   await applyPresetToEngine(initial, true);
-  const activeWave3 = store.get().wave3ByPart[store.get().ui.activePart];
-  if (activeWave3) {
-    store.update((draft) => { draft.wave3 = structuredClone(activeWave3); });
-    wave3.applyState(activeWave3);
-  }
 
   // Não renderiza todos os timbres em paralelo no boot: isso monopoliza a
   // thread principal e causa travamentos/estalos. O preset ativo já foi
