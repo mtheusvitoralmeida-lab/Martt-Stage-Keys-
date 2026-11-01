@@ -165,4 +165,16 @@ describe("SF2 — escritor e parser", () => {
     expect(finalStats.pendingLoads).toBe(0);
     expect(finalStats.parsedBanks).toBeLessThanOrEqual(1);
   });
+
+  it("deduplica o parse quando dois presets do mesmo banco são solicitados juntos", async () => {
+    const library = new Library();
+    const result = await library.importSf2(makeSf2().buffer.slice(0) as ArrayBuffer, "concorrente.sf2");
+    const [first, second] = result.items;
+    const [a, b] = await Promise.all([library.ensure(first.id), library.ensure(second.id)]);
+    expect(a).not.toBeNull();
+    expect(b).not.toBeNull();
+    expect(library.runtimeStats().parsedBanks).toBe(1);
+    expect(library.runtimeStats().pendingDocumentLoads).toBe(0);
+    expect(library.runtimeStats().pendingLoads).toBe(0);
+  });
 });

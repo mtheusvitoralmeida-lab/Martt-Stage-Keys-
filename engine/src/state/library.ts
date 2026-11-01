@@ -76,6 +76,7 @@ export interface LibraryRuntimeStats {
   parsedBanks: number;
   pcmCacheEntries: number;
   pendingLoads: number;
+  pendingDocumentLoads: number;
 }
 
 export type ProgressFn = (message: string) => void;
@@ -99,6 +100,7 @@ export class Library {
   private loading = new Map<string, Promise<InstrumentDef | null>>();
   private readonly sf2Worker = new Sf2WorkerClient();
   private readonly sessionBytes = new Map<string, ArrayBuffer>();
+  private readonly documentLoading = new Map<string, Promise<Sf2Document | null>>();
 
   constructor() {
     this.items = FACTORY_SPECS.map((spec) => ({
@@ -199,6 +201,7 @@ export class Library {
       parsedBanks: this.docs.size,
       pcmCacheEntries,
       pendingLoads: this.loading.size,
+      pendingDocumentLoads: this.documentLoading.size,
     };
   }
 
@@ -222,7 +225,7 @@ export class Library {
         this.instruments.set(id, inst);
         return inst;
       }
-      const doc = await this.getDoc(item.sf2Id!, id);
+      const doc = await this.getDoc(item.sf2Id!);
       if (!doc) return null;
       onProgress?.(`CARREGANDO ${item.name}…`);
       const pcmCache = this.pcmCaches.get(item.sf2Id!) ?? new Map<string, PcmBuffer>();
@@ -243,31 +246,46 @@ export class Library {
     }
   }
 
-  private async getDoc(sf2Id: string, requestId?: string): Promise<Sf2Document | null> {
+  private async getDoc(sf2Id: string): Promise<Sf2Document | null> {
     const cached = this.docs.get(sf2Id);
     if (cached) return cached;
-    const buf = this.sessionBytes.get(sf2Id) ?? (await idbGet(`sf2:${sf2Id}`));
-    if (!buf) return null;
-    const workerBytes = buf.slice(0);
-    const handle = this.sf2Worker.parse(sf2Id, workerBytes);
-    let doc: Sf2Document;
-    if (handle) {
-      try {
-        doc = await handle.promise;
-      } catch (error) {
-        if (error instanceof Error && error.message.includes("cancelada")) throw error;
-        // Falha de inicialização/runtime do Worker: tenta o caminho legado.
-        // Arquivos inválidos continuam falhando no parser principal com a
-        // mensagem de formato correspondente.
+    const pending = this.documentLoading.get(sf2Id);
+    if (pending) return pending;
+
+    const job = (async (): Promise<Sf2Document | null> => {
+      const sessionBytes = this.sessionBytes.get(sf2Id);
+      const buf = sessionBytes ?? (await idbGet(`sf2:${sf2Id}`));
+      if (!buf) return null;
+      // O ArrayBuffer recém-lido do IndexedDB pode ser transferido diretamente.
+      // Bancos não persistidos precisam de uma cópia porque continuam no mapa
+      // da sessão para permitir novas seleções sem reabrir o arquivo.
+      const workerBytes = sessionBytes ? buf.slice(0) : buf;
+      const handle = this.sf2Worker.parse(sf2Id, workerBytes);
+      let doc: Sf2Document;
+      if (handle) {
+        try {
+          doc = await handle.promise;
+        } catch (error) {
+          if (error instanceof Error && error.message.includes("cancelada")) throw error;
+          // Falha de inicialização/runtime do Worker: tenta o caminho legado.
+          // Arquivos inválidos continuam falhando no parser principal com a
+          // mensagem de formato correspondente.
+          doc = parseSf2(buf);
+        }
+      } else {
+        // Fallback para WebViews sem Worker ou Blob URL.
+        await new Promise<void>((resolve) => setTimeout(resolve, 0));
         doc = parseSf2(buf);
       }
-    } else {
-      // Fallback para WebViews sem Worker ou Blob URL.
-      await new Promise<void>((resolve) => setTimeout(resolve, 0));
-      doc = parseSf2(buf);
+      this.docs.set(sf2Id, doc);
+      return doc;
+    })();
+    this.documentLoading.set(sf2Id, job);
+    try {
+      return await job;
+    } finally {
+      this.documentLoading.delete(sf2Id);
     }
-    this.docs.set(sf2Id, doc);
-    return doc;
   }
 
   // -------------------------------------------------------------------- import
