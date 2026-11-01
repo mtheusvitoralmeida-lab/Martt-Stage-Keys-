@@ -763,6 +763,7 @@ export function createSelfTest(deps: SelfTestDeps) {
 
     deps.panic();
     const failed = checks.filter((c) => !c.ok).length;
+    const cache = library.runtimeStats();
     return {
       ok: failed === 0,
       passed: checks.length - failed,
@@ -780,6 +781,10 @@ export function createSelfTest(deps: SelfTestDeps) {
         teclasBrancas: document.querySelectorAll(".key.white").length,
         biblioteca: library.items.length,
         bancos: library.banks.length,
+        sf2InstrumentosCarregados: cache.loadedInstruments,
+        sf2BancosAnalisados: cache.parsedBanks,
+        sf2EntradasPcmCache: cache.pcmCacheEntries,
+        sf2CarregamentosPendentes: cache.pendingLoads,
       },
     };
   };

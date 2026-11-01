@@ -942,6 +942,12 @@ function quickLayer(): void {
       engine.setPartInstrument(part, inst);
       engine.setPartVolume(part, part === "PIANO" ? -6 : part === "STRINGS" ? -11 : -15);
     }
+    library.releaseUnused(
+      store
+        .get()
+        .preset.parts.map((part) => part.instrumentId)
+        .filter((id): id is string => Boolean(id)),
+    );
     store.update((d) => {
       d.preset.parts.forEach((p) => {
         if (order.includes(p.id)) p.volumeDb = p.id === "PIANO" ? -6 : p.id === "STRINGS" ? -11 : -15;
@@ -978,6 +984,12 @@ function quickSplit(): void {
       engine.setPartInstrument(id, inst);
       engine.setPartVolume(id, p.volumeDb);
     }
+    library.releaseUnused(
+      store
+        .get()
+        .preset.parts.map((part) => part.instrumentId)
+        .filter((id): id is string => Boolean(id)),
+    );
     keyboard.setSplitPoint(60);
     busy(null);
     toast("SPLIT: BASS ESQ. / PIANO DIR. (C4)");

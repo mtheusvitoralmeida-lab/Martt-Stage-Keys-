@@ -141,4 +141,28 @@ describe("SF2 — escritor e parser", () => {
     // persisted=false exige manter o documento para a sessão atual.
     expect(await library.ensure(item.id)).not.toBeNull();
   });
+
+  it("mantém cache limitado durante 60 trocas consecutivas de preset", async () => {
+    const library = new Library();
+    const result = await library.importSf2(makeSf2().buffer.slice(0) as ArrayBuffer, "stress.sf2");
+    const first = result.items[0];
+    const second = result.items[1];
+
+    for (let i = 0; i < 60; i++) {
+      const item = i % 2 === 0 ? first : second;
+      expect(await library.ensure(item.id)).not.toBeNull();
+      const stats = library.runtimeStats();
+      expect(stats.loadedInstruments).toBe(1);
+      expect(stats.pendingLoads).toBe(0);
+      library.releaseUnused([item.id]);
+      expect(library.runtimeStats().loadedInstruments).toBe(1);
+      library.releaseUnused([]);
+      expect(library.runtimeStats().loadedInstruments).toBe(0);
+    }
+
+    const finalStats = library.runtimeStats();
+    expect(finalStats.loadedInstruments).toBe(0);
+    expect(finalStats.pendingLoads).toBe(0);
+    expect(finalStats.parsedBanks).toBeLessThanOrEqual(1);
+  });
 });

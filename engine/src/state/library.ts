@@ -70,6 +70,13 @@ export interface Sf2ImportResult {
   persisted: boolean;
 }
 
+export interface LibraryRuntimeStats {
+  loadedInstruments: number;
+  parsedBanks: number;
+  pcmCacheEntries: number;
+  pendingLoads: number;
+}
+
 export type ProgressFn = (message: string) => void;
 
 function starterPresetName(name: string, index: number): string {
@@ -180,6 +187,18 @@ export class Library {
     return this.instruments.get(id) ?? null;
   }
 
+  /** Métricas somente para diagnóstico; não expõem os dados de áudio ao UI. */
+  runtimeStats(): LibraryRuntimeStats {
+    let pcmCacheEntries = 0;
+    for (const cache of this.pcmCaches.values()) pcmCacheEntries += cache.size;
+    return {
+      loadedInstruments: this.instruments.size,
+      parsedBanks: this.docs.size,
+      pcmCacheEntries,
+      pendingLoads: this.loading.size,
+    };
+  }
+
   /** Obtém (renderizando/analisando se necessário) o instrumento executável. */
   async ensure(id: string, onProgress?: ProgressFn): Promise<InstrumentDef | null> {
     const cached = this.instruments.get(id);
@@ -226,6 +245,10 @@ export class Library {
     if (cached) return cached;
     const buf = await idbGet(`sf2:${sf2Id}`);
     if (!buf) return null;
+    // Entrega uma oportunidade de pintura antes do parse, que é CPU-bound.
+    // O parser continua no mesmo contexto para preservar compatibilidade com
+    // WebView e não introduzir cópias de buffers entre threads.
+    await new Promise<void>((resolve) => setTimeout(resolve, 0));
     const doc = parseSf2(buf);
     this.docs.set(sf2Id, doc);
     return doc;
