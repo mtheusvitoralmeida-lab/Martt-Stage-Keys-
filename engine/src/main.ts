@@ -6,6 +6,7 @@
 
 import { HostBridge } from "./bridge";
 import { MarttEngine } from "./audio/engine";
+import { collectAndroidDiagnostics } from "./diagnostics";
 import { DEFAULT_WAVE3_STATE, Wave3Engine, type Wave3State } from "./audio/wave3";
 import { StagePadsEngine } from "./audio/stage-pads";
 import { StationController } from "./station/controller";
@@ -2243,4 +2244,11 @@ const runSelfTest = createSelfTest({
   library,
   bridge,
   selfTest: (): Promise<SelfTestReport> => runSelfTest(),
+  androidDiagnostics: () =>
+    collectAndroidDiagnostics({
+      engine,
+      library,
+      midi,
+      nativeWebView: bridge.isNative,
+    }),
 };
