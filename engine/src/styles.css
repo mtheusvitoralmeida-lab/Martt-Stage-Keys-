@@ -2829,7 +2829,7 @@ body.learning .btn {
 .panel-station { display:flex; flex-direction:column; gap:8px; min-height:0; height:100%; overflow:auto; padding:clamp(7px,1.3vw,14px); background:linear-gradient(145deg,#0b140e,#060a07 72%); color:#e7f5ea; }
 .st-header { display:flex; align-items:center; justify-content:space-between; gap:10px; flex:0 0 auto; padding:9px 11px; border:1px solid #2d6540; border-radius:10px; background:linear-gradient(135deg,#14251a,#08100b); box-shadow:inset 0 1px rgba(255,255,255,.06),0 7px 20px rgba(0,0,0,.3); }
 .st-brand { display:flex; align-items:center; gap:9px; min-width:0; }
-.st-logo { width:38px; height:38px; flex:none; filter:drop-shadow(0 0 8px rgba(57,255,20,.3)); }
+.st-logo { width:56px; height:56px; flex:none; object-fit:contain; border-radius:8px; filter:drop-shadow(0 0 8px rgba(57,255,20,.3)); }
 .st-brand-name { color:#bfffc9; font:900 clamp(14px,2.1vw,22px) var(--mono); letter-spacing:.08em; }
 .st-brand-sub { margin-top:2px; color:#75917d; font:800 8px var(--mono); letter-spacing:.16em; }
 .st-head-actions { display:flex; gap:5px; }
@@ -2906,7 +2906,7 @@ body.learning .btn {
   .st-header { padding:7px; }
   .st-brand-name { font-size:14px; }
   .st-brand-sub { font-size:7px; }
-  .st-logo { width:32px; height:32px; }
+  .st-logo { width:44px; height:44px; }
   .st-bank-label { flex-basis:75px; font-size:7px; }
   .st-grid-musical,.st-grid-drums { grid-template-columns:repeat(3,minmax(0,1fr)); gap:5px; }
   .mpad,.dpad { min-height:72px; }
@@ -3027,8 +3027,8 @@ body.learning .btn {
   background: linear-gradient(135deg, rgba(19, 43, 27, .95), rgba(8, 16, 12, .96));
   box-shadow: 0 14px 40px rgba(0, 0, 0, .28), inset 0 1px 0 rgba(255,255,255,.05);
 }
-.station-screen-brand { display: grid; grid-template-columns: 32px auto; column-gap: 10px; align-items: center; }
-.station-screen-brand .st-logo { grid-row: span 2; width: 32px; height: 32px; }
+.station-screen-brand { display: grid; grid-template-columns: 48px auto; column-gap: 10px; align-items: center; }
+.station-screen-brand .st-logo { grid-row: span 2; width: 48px; height: 48px; }
 .station-screen-title { color: var(--text); font: 800 15px var(--mono); letter-spacing: .14em; }
 .station-screen-subtitle { color: var(--muted); font: 700 8px var(--mono); letter-spacing: .14em; }
 .station-screen-back {

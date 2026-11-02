@@ -521,6 +521,13 @@ export class MarttEngine {
         : p.instrument.zones.filter((z) => pitch >= z.keyLow && pitch <= z.keyHigh);
     if (zones.length === 0) return false;
 
+    // Controladores e alguns eventos de ponteiro podem repetir Note On sem
+    // Note Off. Retrigger da mesma altura substitui apenas essa nota antiga;
+    // as demais notas continuam polifônicas e seus releases são preservados.
+    for (const voice of [...p.voices]) {
+      if (voice.midi === pitch && voice.releaseAt === null) this.releaseVoice(p, voice);
+    }
+
     for (const zone of zones) this.spawnVoice(p, zone, pitch, vel, t, level);
 
     // limite de polifonia por parte
@@ -619,7 +626,7 @@ export class MarttEngine {
 
     src.start(time);
     modLfo.start(time);
-    p.voices.push({
+    const voice: VoiceHandle = {
       midi: pitch,
       source: src,
       modLfo,
@@ -632,7 +639,9 @@ export class MarttEngine {
       startedAt: time,
       releaseAt: null,
       sustained: false,
-    });
+    };
+    src.onended = () => this.cleanupVoice(p, voice);
+    p.voices.push(voice);
   }
 
   noteOff(part: PartId, midi: number): void {
@@ -650,6 +659,7 @@ export class MarttEngine {
   }
 
   private releaseVoice(p: PartRuntime, v: VoiceHandle): void {
+    if (v.releaseAt !== null) return;
     const rel = Math.max(0.02, p.releaseOverride ?? v.zone.release);
     const now = this.ctx.currentTime;
     try {
@@ -662,12 +672,25 @@ export class MarttEngine {
     }
     v.releaseAt = now;
     setTimeout(
-      () => {
-        const idx = p.voices.indexOf(v);
-        if (idx >= 0) p.voices.splice(idx, 1);
-      },
+      () => this.cleanupVoice(p, v),
       Math.ceil(rel * 3 * 1000) + 60,
     );
+  }
+
+  private cleanupVoice(p: PartRuntime, v: VoiceHandle): void {
+    const idx = p.voices.indexOf(v);
+    if (idx >= 0) p.voices.splice(idx, 1);
+    v.source.onended = null;
+    try {
+      v.source.disconnect();
+      v.modLfo.disconnect();
+      v.modDepth.disconnect();
+      v.env.disconnect();
+      v.filter.disconnect();
+      v.level.disconnect();
+    } catch {
+      /* o browser pode já ter desconectado algum nó */
+    }
   }
 
   private killVoice(v: VoiceHandle, fade = 0.05): void {

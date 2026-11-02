@@ -19,6 +19,7 @@ const engineDir = resolve(root, "engine", "src");
 const cssPath = resolve(engineDir, "styles.css");
 const entry = resolve(engineDir, "main.ts");
 const demoPath = resolve(root, "engine", "assets", "demo-sf2.b64.txt");
+const stationLogoPath = resolve(root, "engine", "assets", "branding", "station-pads-logo.png");
 
 const result = await build({
   entryPoints: [entry],
@@ -58,6 +59,16 @@ window.MARTT_DEMO_SF2 = ${JSON.stringify(b64)};
 </script>`;
 }
 
+let stationLogoScript = "";
+if (existsSync(stationLogoPath)) {
+  const logoB64 = readFileSync(stationLogoPath).toString("base64");
+  stationLogoScript = `
+<script>
+/* Logo oficial fornecida pelo usuário para o ambiente Station Pads. */
+window.MARTT_STATION_LOGO_DATA = "data:image/png;base64,${logoB64}";
+</script>`;
+}
+
 const html = `<!DOCTYPE html>
 <html lang="pt-BR">
 <head>
@@ -77,6 +88,7 @@ ${css}
 <body>
 <div id="martt-root"></div>
 <script>window.MARTT_SF2_WORKER_SOURCE = ${JSON.stringify(workerJs)};</script>
+${stationLogoScript}
 ${demoScript}
 <script>
 ${js}

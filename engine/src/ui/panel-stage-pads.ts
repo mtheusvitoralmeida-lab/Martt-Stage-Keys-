@@ -153,25 +153,14 @@ const pct = (v: number) => `${Math.round(v * 100)}%`;
 const secs = (v: number) => (v < 1 ? `${Math.round(v * 1000)} ms` : `${v.toFixed(1)} s`);
 const hz = (v: number) => `${Math.round(300 * Math.pow(60, v))} Hz`;
 
-export function createStationLogo(): SVGSVGElement {
-  const ns = "http://www.w3.org/2000/svg";
-  const s = document.createElementNS(ns, "svg");
-  s.setAttribute("viewBox", "0 0 32 32");
-  s.setAttribute("class", "st-logo");
-  s.setAttribute("aria-hidden", "true");
-  for (let r = 0; r < 3; r++) {
-    for (let c = 0; c < 3; c++) {
-      const rect = document.createElementNS(ns, "rect");
-      rect.setAttribute("x", String(2 + c * 10));
-      rect.setAttribute("y", String(2 + r * 10));
-      rect.setAttribute("width", "8");
-      rect.setAttribute("height", "8");
-      rect.setAttribute("rx", "2");
-      rect.setAttribute("fill", r === 1 && c === 1 ? "#39FF14" : r + c === 2 ? "#00C853" : "#0E3B22");
-      s.appendChild(rect);
-    }
-  }
-  return s;
+export function createStationLogo(): HTMLImageElement {
+  const logo = document.createElement("img");
+  logo.className = "st-logo";
+  logo.alt = "Station Pads";
+  logo.setAttribute("aria-hidden", "true");
+  const embedded = (window as Window & { MARTT_STATION_LOGO_DATA?: string }).MARTT_STATION_LOGO_DATA;
+  logo.src = embedded ?? "";
+  return logo;
 }
 
 /* ------------------------------------------------------------ painel */
