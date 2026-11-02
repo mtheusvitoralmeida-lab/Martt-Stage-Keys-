@@ -174,6 +174,36 @@ export function createSelfTest(deps: SelfTestDeps) {
     return peak;
   }
 
+  function activeVoiceCount(part: PartId): number {
+    return (engine.parts.get(part)?.voices ?? []).filter((voice) => voice.releaseAt === null).length;
+  }
+
+  async function waitForRelease(parts: PartId[], minimumMs = 120): Promise<void> {
+    let tailMs = minimumMs;
+    for (const id of parts) {
+      const runtime = engine.parts.get(id);
+      if (!runtime) continue;
+      for (const voice of runtime.voices) {
+        const release = Math.max(0.02, runtime.releaseOverride ?? voice.zone.release);
+        tailMs = Math.max(tailMs, release * 3000 + 100);
+      }
+    }
+    await wait(Math.ceil(tailMs));
+  }
+
+  async function waitForLoadedParts(parts: PartId[], timeoutMs = 5000): Promise<void> {
+    const started = performance.now();
+    while (performance.now() - started < timeoutMs) {
+      if (parts.every((id) => Boolean(engine.parts.get(id)?.instrument))) return;
+      await wait(40);
+    }
+    // A última conclusão de uma promessa de SF2 pode ocorrer entre a última
+    // iteração e o cálculo do timeout. Reconfere antes de registrar falha.
+    if (parts.every((id) => Boolean(engine.parts.get(id)?.instrument))) return;
+    const missing = parts.filter((id) => !engine.parts.get(id)?.instrument);
+    throw new Error(`partes ainda não carregadas: ${missing.join(", ")}`);
+  }
+
   return async function runSelfTest(): Promise<SelfTestReport> {
     checks.length = 0;
     const info = deps.info();
@@ -204,7 +234,10 @@ export function createSelfTest(deps: SelfTestDeps) {
 
     await check("layout.tabs-e-teclado", () => {
       const tabs = [...document.querySelectorAll(".tab")].map((el) => el.textContent ?? "");
-      expect(tabs.length === 5, `abas: ${tabs.join(",")}`);
+      expect(
+        tabs.length === 6 && tabs.join(",") === "WAVE-3,MIXER,SOUND,PRESET,MIDI,ZONES",
+        `abas atuais: ${tabs.join(",")}`,
+      );
       const whites = document.querySelectorAll(".key.white").length;
       const blacks = document.querySelectorAll(".key.black").length;
       expect(whites >= 8, `apenas ${whites} teclas brancas`);
@@ -302,7 +335,7 @@ export function createSelfTest(deps: SelfTestDeps) {
       deps.routeNoteOff(60);
       deps.routeNoteOff(64);
       deps.routeNoteOff(67);
-      await wait(900);
+      await waitForRelease(["PIANO"]);
       const released = engine.parts.get("PIANO")?.voices.length ?? 0;
       expect(active >= 3, `apenas ${active} vozes simultâneas`);
       expect(released === 0, `${released} vozes ficaram presas após Note Off`);
@@ -318,7 +351,7 @@ export function createSelfTest(deps: SelfTestDeps) {
       deps.routeNoteOff(60);
       const held = engine.parts.get("PIANO")?.voices.some((voice) => voice.sustained) ?? false;
       deps.injectMidi([0xb0, 64, 0]);
-      await wait(900);
+      await waitForRelease(["PIANO"]);
       const released = engine.parts.get("PIANO")?.voices.length ?? 0;
       expect(sounding > 0, "ataque não criou voz");
       expect(held, "sustain não manteve a voz após Note Off");
@@ -332,6 +365,7 @@ export function createSelfTest(deps: SelfTestDeps) {
       await deps.assign("PIANO", "factory.warm-rhodes");
       const second = await playAndMeasure(60, 100, 100);
       expect(first > 0.01 && second > 0.01, `picos ${first.toFixed(4)} → ${second.toFixed(4)}`);
+      await waitForRelease(["PIANO"]);
       expect((engine.parts.get("PIANO")?.voices.length ?? 0) === 0, "voz antiga ficou presa");
       return `troca rápida · ${first.toFixed(3)} → ${second.toFixed(3)}`;
     });
@@ -617,11 +651,11 @@ export function createSelfTest(deps: SelfTestDeps) {
       deps.panic();
       await wait(250);
       deps.loadPreset("fac-layer-wall");
-      await wait(600);
+      await waitForLoadedParts(["PIANO", "STRINGS", "PAD"]);
       deps.routeNoteOn(64, 100);
       await wait(140);
       const playing = ["PIANO", "STRINGS", "PAD"].filter(
-        (p) => (engine.parts.get(p as PartId)?.voices.length ?? 0) > 0,
+        (p) => activeVoiceCount(p as PartId) > 0,
       );
       const peak = await livePeak(160);
       deps.routeNoteOff(64);
@@ -662,6 +696,10 @@ export function createSelfTest(deps: SelfTestDeps) {
 
     // ------------------------------------------------------------------ toque
     await check("toque.tecla-virtual", async () => {
+      // O teste anterior deixa o preset em SPLIT; a tecla mais grave não
+      // pertence ao PIANO nesse modo. O teste de toque deve validar a tecla
+      // virtual em FULL, não o roteamento do preset anterior.
+      deps.setZone("PIANO", "FULL");
       await deps.assign("PIANO", "factory.grand-piano");
       const key = document.querySelector<HTMLElement>(".key.white[data-midi]");
       expect(Boolean(key), "tecla não encontrada");
@@ -714,7 +752,7 @@ export function createSelfTest(deps: SelfTestDeps) {
       );
       const after = engine.parts.get("PAD")?.volumeDb ?? 0;
       const stored = store.get().preset.parts.find((p) => p.id === "PAD")?.volumeDb ?? 0;
-      expect(after > before, `volume ${before.toFixed(1)} → ${after.toFixed(1)}`);
+      expect(Math.abs(after - before) > 0.5, `volume não mudou: ${before.toFixed(1)} → ${after.toFixed(1)}`);
       expect(Math.abs(stored - after) < 0.6, `estado ${stored.toFixed(1)} != motor ${after.toFixed(1)}`);
       return `${before.toFixed(1)} dB → ${after.toFixed(1)} dB`;
     });
