@@ -45,8 +45,10 @@ export const DEFAULT_WAVE3_STATE: Wave3State = {
 
 interface WaveVoice {
   midi: number;
+  oscIndex: number;
   oscillators: OscillatorNode[];
   gains: GainNode[];
+  pan: StereoPannerNode;
   amp: GainNode;
   filter: BiquadFilterNode;
   drive: WaveShaperNode;
@@ -147,7 +149,7 @@ export class Wave3Engine {
     filter.frequency.linearRampToValueAtTime(envPeak, now + fa);
     filter.frequency.linearRampToValueAtTime(clamp(cutoff + (envPeak - cutoff) * fs, 40, 19000), now + fa + fd);
     lfo.start(now);
-    for (const oscState of this.state.osc) {
+    for (const [oscIndex, oscState] of this.state.osc.entries()) {
       if (!oscState.on || oscState.level <= 0.001) continue;
       const osc = this.ctx.createOscillator();
       const gain = this.ctx.createGain();
@@ -164,7 +166,7 @@ export class Wave3Engine {
       gain.gain.value = clamp(oscState.level, 0, 1);
       pan.pan.value = clamp(oscState.pan, -1, 1);
       osc.connect(gain); gain.connect(pan); pan.connect(filter); osc.start(now);
-      created.push({ midi, oscillators: [osc], gains: [gain], amp, filter, drive, lfo, lfoGain, started: now, released: false });
+      created.push({ midi, oscIndex, oscillators: [osc], gains: [gain], pan, amp, filter, drive, lfo, lfoGain, started: now, released: false });
     }
     if (created.length) this.voices.set(midi, created);
     this.previousMidi = midi;
@@ -186,7 +188,22 @@ export class Wave3Engine {
       v.oscillators.forEach((osc) => osc.detune.setTargetAtTime(this.state.mod.cc1Pitch * 100 * this.mod, this.ctx.currentTime, 0.02));
     }
   }
-  private updateVoice(list: WaveVoice[]): void { for (const v of list) { v.filter.frequency.setTargetAtTime(this.state.filter.cutoff, this.ctx.currentTime, 0.03); v.lfo.frequency.setTargetAtTime(0.2 + this.state.mod.rate * 9, this.ctx.currentTime, 0.03); } }
+  private updateVoice(list: WaveVoice[]): void {
+    for (const v of list) {
+      const oscState = this.state.osc[v.oscIndex];
+      if (oscState) {
+        v.oscillators[0].type = oscState.waveform;
+        v.gains[0].gain.setTargetAtTime(clamp(oscState.level, 0, 1), this.ctx.currentTime, 0.025);
+        v.pan.pan.setTargetAtTime(clamp(oscState.pan, -1, 1), this.ctx.currentTime, 0.025);
+        v.oscillators[0].detune.setTargetAtTime(oscState.morph * 35, this.ctx.currentTime, 0.025);
+      }
+      v.filter.frequency.setTargetAtTime(clamp(this.state.filter.cutoff, 80, 19000), this.ctx.currentTime, 0.03);
+      v.filter.Q.setTargetAtTime(clamp(this.state.filter.resonance * 18, 0.1, 18), this.ctx.currentTime, 0.03);
+      v.drive.curve = driveCurve(this.state.filter.drive);
+      v.lfo.frequency.setTargetAtTime(0.2 + this.state.mod.rate * 9, this.ctx.currentTime, 0.03);
+      v.lfoGain.gain.setTargetAtTime(this.state.mod.lfo * 900 * (0.35 + this.mod), this.ctx.currentTime, 0.03);
+    }
+  }
   private release(v: WaveVoice, seconds: number): void { if (v.released) return; v.released = true; const now = this.ctx.currentTime; const rel = Math.max(0.02, seconds); hold(v.amp.gain, now); v.amp.gain.setTargetAtTime(0.0001, now, rel / 3); hold(v.filter.frequency, now); v.filter.frequency.setTargetAtTime(clamp(this.state.filter.cutoff, 40, 19000), now, rel / 3); for (const osc of v.oscillators) { try { osc.stop(now + rel * 3 + 0.03); } catch { /* já finalizado */ } } try { v.lfo.stop(now + rel * 3 + 0.03); } catch { /* já finalizado */ } }
   dispose(): void { this.allNotesOff(); try { this.output.disconnect(); this.filterBus.disconnect(); } catch { /* já desconectado */ } }
 }

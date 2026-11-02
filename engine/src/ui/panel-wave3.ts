@@ -29,6 +29,42 @@ function section(title: string, subtitle?: string): HTMLElement {
 function pct(v: number): string { return `${Math.round(v * 100)}%`; }
 function sec(v: number): string { return `${v.toFixed(2)}s`; }
 
+const WAVE3_PRESETS: Record<string, Partial<Wave3State>> = {
+  "Bright Saw": {
+    presetName: "Bright Saw",
+    osc: [
+      { ...DEFAULT_WAVE3_STATE.osc[0], waveform: "sawtooth", level: 0.88, fine: 0 },
+      { ...DEFAULT_WAVE3_STATE.osc[1], waveform: "sawtooth", octave: 0, level: 0.42, fine: 7 },
+      { ...DEFAULT_WAVE3_STATE.osc[2], on: false },
+    ],
+    filter: { ...DEFAULT_WAVE3_STATE.filter, cutoff: 7800, resonance: 0.24, drive: 0.14 },
+    amp: { ...DEFAULT_WAVE3_STATE.amp, attack: 0.006, decay: 0.18, sustain: 0.7, release: 0.32 },
+    fx: { ...DEFAULT_WAVE3_STATE.fx, chorus: 0.1, reverb: 0.12 },
+  },
+  "Soft Square": {
+    presetName: "Soft Square",
+    osc: [
+      { ...DEFAULT_WAVE3_STATE.osc[0], waveform: "square", level: 0.62 },
+      { ...DEFAULT_WAVE3_STATE.osc[1], waveform: "sine", octave: 0, level: 0.28, fine: -5 },
+      { ...DEFAULT_WAVE3_STATE.osc[2], on: false },
+    ],
+    filter: { ...DEFAULT_WAVE3_STATE.filter, cutoff: 2600, resonance: 0.12, drive: 0.03 },
+    amp: { ...DEFAULT_WAVE3_STATE.amp, attack: 0.025, decay: 0.42, sustain: 0.58, release: 0.55 },
+    fx: { ...DEFAULT_WAVE3_STATE.fx, chorus: 0.28, reverb: 0.3 },
+  },
+  "Warm Triangle": {
+    presetName: "Warm Triangle",
+    osc: [
+      { ...DEFAULT_WAVE3_STATE.osc[0], waveform: "triangle", level: 0.68 },
+      { ...DEFAULT_WAVE3_STATE.osc[1], waveform: "sine", octave: -1, level: 0.24, fine: 0 },
+      { ...DEFAULT_WAVE3_STATE.osc[2], on: false },
+    ],
+    filter: { ...DEFAULT_WAVE3_STATE.filter, cutoff: 1900, resonance: 0.08, drive: 0 },
+    amp: { ...DEFAULT_WAVE3_STATE.amp, attack: 0.08, decay: 0.7, sustain: 0.68, release: 0.9 },
+    fx: { ...DEFAULT_WAVE3_STATE.fx, chorus: 0.22, reverb: 0.38 },
+  },
+};
+
 export function buildWave3Panel(deps: Wave3PanelDeps): Panel {
   const el = h("section", "panel panel-wave3");
   const header = h("header", "wave3-header");
@@ -45,7 +81,10 @@ export function buildWave3Panel(deps: Wave3PanelDeps): Panel {
   preset.addEventListener("change", () => {
     const name = preset.value;
     if (name === "Init Synth") deps.update((s) => Object.assign(s, DEFAULT_WAVE3_STATE));
-    else deps.update((s) => { s.presetName = name; });
+    else {
+      const next = WAVE3_PRESETS[name];
+      deps.update((s) => Object.assign(s, next ? structuredClone(next) : { presetName: name }));
+    }
   });
   const voiceMode = h("select", "wave3-voice-mode") as HTMLSelectElement;
   for (const mode of ["POLY", "MONO"] as const) { const o = document.createElement("option"); o.value = mode; o.textContent = mode === "POLY" ? "POLY · várias vozes" : "MONO · uma voz"; voiceMode.appendChild(o); }

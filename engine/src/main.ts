@@ -2240,6 +2240,7 @@ const runSelfTest = createSelfTest({
 (window as unknown as { __MARTT__?: Record<string, unknown> }).__MARTT__ = {
   version: "1.0.0",
   engine,
+  wave3,
   store,
   library,
   bridge,
