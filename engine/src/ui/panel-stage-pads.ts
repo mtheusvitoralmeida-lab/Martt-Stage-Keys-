@@ -157,9 +157,12 @@ export function createStationLogo(): HTMLImageElement {
   const logo = document.createElement("img");
   logo.className = "st-logo";
   logo.alt = "Station Pads";
-  logo.setAttribute("aria-hidden", "true");
+  logo.setAttribute("aria-label", "Logo oficial Station Pads");
+  logo.dataset.asset = "station-pads-logo.png";
+  logo.loading = "eager";
+  logo.decoding = "sync";
   const embedded = (window as Window & { MARTT_STATION_LOGO_DATA?: string }).MARTT_STATION_LOGO_DATA;
-  logo.src = embedded ?? "";
+  if (embedded) logo.src = embedded;
   return logo;
 }
 
@@ -176,7 +179,6 @@ export function buildStagePadsPanel(deps: StagePadsPanelDeps): Panel {
   const brand = h("div", "st-brand");
   brand.appendChild(createStationLogo());
   const brandText = h("div", "st-brand-text");
-  brandText.appendChild(h("div", "st-brand-name", "Station Pads"));
   brandText.appendChild(h("div", "st-brand-sub", "MARTT STAGE KEYS"));
   brand.appendChild(brandText);
   header.appendChild(brand);

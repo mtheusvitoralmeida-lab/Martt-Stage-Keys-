@@ -104,6 +104,7 @@ export class MarttEngine {
   private masterAnalyser: AnalyserNode;
   private meterNode: AudioWorkletNode | null = null;
   private autoResumeArmed = false;
+  private lifecycleResumeArmed = false;
   private pendingPolyPressure = new Map<number, number>();
   private fallbackLimiter: DynamicsCompressorNode | null = null;
   private bufferCache = new WeakMap<PcmBuffer, AudioBuffer>();
@@ -266,6 +267,7 @@ export class MarttEngine {
   /** Inicializa o AudioWorklet (com fallback real) e retoma o contexto. */
   async start(): Promise<{ worklet: boolean; sampleRate: number; latency: number }> {
     const ctx = this.ctx;
+    this.armLifecycleResume();
     let worklet = false;
     if (!this.started) {
       worklet = await loadMeterWorklet(ctx);
@@ -316,6 +318,19 @@ export class MarttEngine {
       sampleRate: ctx.sampleRate,
       latency: this.latencyMs(),
     };
+  }
+
+  /** Retoma o contexto quando Android/WebView o suspende ao trocar de app ou aba. */
+  private armLifecycleResume(): void {
+    if (this.lifecycleResumeArmed || typeof document === "undefined") return;
+    this.lifecycleResumeArmed = true;
+    const resume = (): void => {
+      if (!this.started || this.ctx.state === "closed") return;
+      if (this.ctx.state !== "running") void this.ctx.resume().catch(() => undefined);
+    };
+    document.addEventListener("visibilitychange", resume, { passive: true });
+    window.addEventListener("pageshow", resume, { passive: true });
+    window.addEventListener("focus", resume, { passive: true });
   }
 
   /** Tenta retomar o contexto no próximo toque real do usuário. */

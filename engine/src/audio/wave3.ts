@@ -84,6 +84,8 @@ export class Wave3Engine {
   private bend = 0;
   private mod = 0;
   private previousMidi: number | null = null;
+  private cachedDriveAmount: number | null = null;
+  private cachedDriveCurve: Float32Array<ArrayBuffer> | null = null;
 
   constructor(ctx: AudioContext, destination: AudioNode, initial: Wave3State = DEFAULT_WAVE3_STATE) {
     this.ctx = ctx;
@@ -111,6 +113,13 @@ export class Wave3Engine {
     for (const voice of this.voices.values()) this.updateVoice(voice);
   }
   setParam(mutator: (state: Wave3State) => void): void { const next = this.getState(); mutator(next); this.applyState(next); }
+  private driveFor(amount: number): Float32Array<ArrayBuffer> {
+    const normalized = clamp(amount, 0, 1);
+    if (this.cachedDriveCurve && this.cachedDriveAmount === normalized) return this.cachedDriveCurve;
+    this.cachedDriveAmount = normalized;
+    this.cachedDriveCurve = driveCurve(normalized);
+    return this.cachedDriveCurve;
+  }
   noteOn(midi: number, velocity = 100): void {
     if (!this.state.enabled) return;
     if (this.state.voiceMode === "MONO") this.allNotesOff();
@@ -199,7 +208,7 @@ export class Wave3Engine {
       }
       v.filter.frequency.setTargetAtTime(clamp(this.state.filter.cutoff, 80, 19000), this.ctx.currentTime, 0.03);
       v.filter.Q.setTargetAtTime(clamp(this.state.filter.resonance * 18, 0.1, 18), this.ctx.currentTime, 0.03);
-      v.drive.curve = driveCurve(this.state.filter.drive);
+      v.drive.curve = this.driveFor(this.state.filter.drive);
       v.lfo.frequency.setTargetAtTime(0.2 + this.state.mod.rate * 9, this.ctx.currentTime, 0.03);
       v.lfoGain.gain.setTargetAtTime(this.state.mod.lfo * 900 * (0.35 + this.mod), this.ctx.currentTime, 0.03);
     }
