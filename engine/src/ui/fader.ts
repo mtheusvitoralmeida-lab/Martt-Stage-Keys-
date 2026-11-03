@@ -84,6 +84,7 @@ export function createFader(options: FaderOptions): FaderHandle {
   let moved = false;
   let onCap = false;
   let longPressTimer: number | null = null;
+  let longPressTriggered = false;
   let lastTapAt = 0;
   let fine = false;
 
@@ -114,7 +115,9 @@ export function createFader(options: FaderOptions): FaderHandle {
     return faderPosToDb(ratio);
   }
 
-  track.addEventListener("pointerdown", (ev: PointerEvent) => {
+  // O gesto começa no corpo inteiro do fader (escala, trilho ou medidor),
+  // não somente no trilho. Isso é importante em telas Android pequenas.
+  body.addEventListener("pointerdown", (ev: PointerEvent) => {
     ev.preventDefault();
     const capRect = cap.getBoundingClientRect();
     onCap = ev.clientY >= capRect.top - 14 && ev.clientY <= capRect.bottom + 14;
@@ -126,6 +129,7 @@ export function createFader(options: FaderOptions): FaderHandle {
     }
     lastTapAt = now;
 
+    longPressTriggered = false;
     dragging = true;
     moved = false;
     pointerId = ev.pointerId;
@@ -133,7 +137,7 @@ export function createFader(options: FaderOptions): FaderHandle {
     startDb = db;
     fine = ev.shiftKey;
     try {
-      track.setPointerCapture(ev.pointerId);
+      body.setPointerCapture(ev.pointerId);
     } catch {
       /* ponteiro sintético/sem captura disponível */
     }
@@ -142,17 +146,21 @@ export function createFader(options: FaderOptions): FaderHandle {
     if (options.onLearn || options.onLongPress) {
       longPressTimer = setTimeout(() => {
         longPressTimer = null;
+        longPressTriggered = true;
         dragging = false;
         el.classList.remove("dragging");
+        options.onHaptic?.("medium");
         if (options.onLongPress) options.onLongPress();
         else options.onLearn?.(options.id);
       }, 650) as unknown as number;
     }
   });
 
-  track.addEventListener("pointermove", (ev: PointerEvent) => {
+  body.addEventListener("pointermove", (ev: PointerEvent) => {
     if (!dragging || ev.pointerId !== pointerId) return;
-    if (Math.abs(ev.clientY - startY) > 7) moved = true;
+    // Pequenos deslocamentos são normais no toque longo; só um movimento
+    // claramente intencional cancela o menu contextual.
+    if (Math.abs(ev.clientY - startY) > 12) moved = true;
     if (moved && longPressTimer !== null) {
       clearTimeout(longPressTimer);
       longPressTimer = null;
@@ -174,14 +182,15 @@ export function createFader(options: FaderOptions): FaderHandle {
     pointerId = -1;
     el.classList.remove("dragging");
     try {
-      track.releasePointerCapture(ev.pointerId);
+      body.releasePointerCapture(ev.pointerId);
     } catch {
       /* ignore */
     }
-    if (shortTap && !onCap) apply(fromClientY(ev.clientY));
+    if (shortTap && !onCap && !longPressTriggered) apply(fromClientY(ev.clientY));
+    longPressTriggered = false;
   };
-  track.addEventListener("pointerup", endDrag);
-  track.addEventListener("pointercancel", endDrag);
+  body.addEventListener("pointerup", endDrag);
+  body.addEventListener("pointercancel", endDrag);
 
   // roda do mouse / trackpad em desktop
   track.addEventListener(
