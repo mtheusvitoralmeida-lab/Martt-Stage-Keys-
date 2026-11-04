@@ -22,7 +22,7 @@ import type {
 export const NOTE_NAMES = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"] as const;
 export const OCTAVE_MIN = 1;
 export const OCTAVE_MAX = 6;
-export const MAX_LAYERS = 3;
+export const MAX_LAYERS = 4;
 export const MAX_DRUM_PADS = 8;
 export const MUSICAL_BANK_COUNT = 6;
 export const DRUM_BANK_COUNT = 6;
@@ -194,7 +194,7 @@ export function defaultMusical(): MusicalPadsState {
     noteVolume: Array(12).fill(1),
     colors: [...MUSICAL_PALETTES.verde.colors],
     activeColor: STATION_NEON,
-    playMode: "SOLO",
+    playMode: "LATCH",
     attack: 0.9,
     release: 2.4,
     fx: { reverb: 0.55, reverbLevel: 0.38, delay: 0, chorus: 0.18, filter: 0.9, comp: 0.2 },

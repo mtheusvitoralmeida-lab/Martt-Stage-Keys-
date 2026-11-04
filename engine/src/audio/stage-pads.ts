@@ -134,7 +134,7 @@ export class StagePadsEngine {
     this.clickBus = ctx.createGain();
     this.clickBus.gain.value = 0.9;
     this.clickBus.connect(this.output);
-    for (let i = 0; i < 3; i++) {
+    for (let i = 0; i < 4; i++) {
       this.layers.push({ part: core.createAuxPart(this.musicalBus, 48), instrumentId: null, volume: 0.85, shift: 0, on: i === 0 });
       this.core.setAuxGain(this.layers[i].part, i === 0 ? 0.85 : 0);
     }

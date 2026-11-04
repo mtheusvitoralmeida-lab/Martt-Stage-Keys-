@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { defaultStationState, migrateStationState } from "../../engine/src/station/logic";
+import { defaultStationState, migrateStationState, MAX_LAYERS, sanitizeMusical } from "../../engine/src/station/logic";
 
 describe("Station Pads v3", () => {
   it("cria seis bancos musicais e seis bancos de bateria com oito posições", () => {
@@ -11,8 +11,23 @@ describe("Station Pads v3", () => {
     expect(new Set(ids).size).toBe(48);
   });
 
-  it("inicia no modo solo para que um novo Musical Pad substitua o anterior", () => {
-    expect(defaultStationState().musical.playMode).toBe("SOLO");
+  it("inicia no modo LATCH para manter pads independentes ativos", () => {
+    expect(defaultStationState().musical.playMode).toBe("LATCH");
+  });
+
+  it("mantém quatro canais disponíveis para o Pad Mix", () => {
+    const musical = sanitizeMusical({
+      layers: Array.from({ length: 4 }, (_, i) => ({
+          id: `layer-${i}`,
+          timbreId: "station.warm-pad",
+          name: `Pad ${i + 1}`,
+          volume: 0.7,
+          octaveShift: 0,
+          on: true,
+      })),
+    });
+    expect(MAX_LAYERS).toBe(4);
+    expect(musical.layers).toHaveLength(4);
   });
 
   it("migra um estado v2 para o primeiro banco sem perder o timbre ativo", () => {

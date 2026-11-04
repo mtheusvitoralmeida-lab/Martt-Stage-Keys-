@@ -131,9 +131,9 @@ function safeStorage(): Storage | null {
 export class StationController {
   readonly sets: StationSetManager;
   readonly runtime: StationRuntime = {
-    layerLoading: [false, false, false],
-    layerError: [null, null, null],
-    layerMissing: [null, null, null],
+    layerLoading: Array.from({ length: MAX_LAYERS }, () => false),
+    layerError: Array.from({ length: MAX_LAYERS }, () => null),
+    layerMissing: Array.from({ length: MAX_LAYERS }, () => null),
     previewLoading: null,
     missingSamples: new Set(),
     learn: null,
@@ -144,7 +144,7 @@ export class StationController {
   private readonly o: StationControllerOptions;
   private readonly stationCache = new Map<string, Promise<InstrumentDef>>();
   private persistTimer: number | null = null;
-  private layerGeneration = [0, 0, 0];
+  private layerGeneration = Array.from({ length: MAX_LAYERS }, () => 0);
   /** blocos presos por toque (HOLD) → evita soltar bloco segurado por outro dedo/MIDI */
   private holdCount = new Map<number, number>();
 
