@@ -22,6 +22,34 @@ describe("Loopfyli — Live Loops compartilhado", () => {
     expect(quantizeBeat(0.37, "1/8")).toBe(0.5);
     expect(quantizeStep(3.6, "1/4")).toBe(4);
     expect(quantizeStep(3.6, "1/16")).toBe(4);
+    expect(quantizeStep(3.74, "1/32")).toBe(3.5);
+  });
+
+  it("preserva eventos melódicos, pan e FX independentes no round-trip", () => {
+    const source = createDefaultLiveLoops();
+    const track = source.patterns[0].tracks[0];
+    track.division = "1/32";
+    track.pan = -1;
+    track.fx = { reverb: 0.7, delay: 0.2, chorus: 0.1, comp: 0.4 };
+    track.events.push({ step: 0.5, kind: "note", note: 64, enabled: true, velocity: 0.63, durationSteps: 0.5, gate: 0.8, channel: 2 });
+    const restored = importLiveLoops(exportLiveLoops(source));
+    expect(restored.patterns[0].tracks[0].events[0].step).toBe(0.5);
+    expect(restored.patterns[0].tracks[0].events[0].kind).toBe("note");
+    expect(restored.patterns[0].tracks[0].pan).toBe(-1);
+    expect(restored.patterns[0].tracks[0].fx.delay).toBeCloseTo(0.2);
+  });
+
+  it("emite a subdivisão intermediária quando a resolução é 1/32", () => {
+    const state = createDefaultLiveLoops();
+    state.playing = true;
+    state.quantize = "1/32";
+    state.patterns[0].tracks[0].division = "1/32";
+    state.patterns[0].tracks[0].events.push({ step: 0.5, kind: "note", note: 60, enabled: true, velocity: 1 });
+    const steps: number[] = [];
+    const clock = new SharedLoopClock((event) => { if (event.trackId) steps.push(event.step); });
+    clock.tick(state, 0);
+    clock.tick(state, 60 / state.bpm / 8 + 0.001);
+    expect(steps).toContain(0.5);
   });
 
   it("faz round-trip seguro de pattern, scene e mixer", () => {

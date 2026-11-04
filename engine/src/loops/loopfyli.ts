@@ -16,8 +16,26 @@ export interface LoopEvent {
   velocity: number;
   note?: number;
   durationSteps?: number;
+  gate?: number;
+  channel?: number;
   drum?: DrumSoundId;
   part?: PartId;
+}
+
+export interface LoopTrackFx {
+  reverb: number;
+  delay: number;
+  chorus: number;
+  comp: number;
+}
+
+export interface LoopMidiEvent {
+  type: "noteon" | "noteoff";
+  note: number;
+  velocity: number;
+  channel: number;
+  beat: number;
+  durationBeats?: number;
 }
 
 export interface LoopTrack {
@@ -31,6 +49,8 @@ export interface LoopTrack {
   solo: boolean;
   length: number;
   division: LoopDivision;
+  mode: LoopStepKind;
+  fx: LoopTrackFx;
   events: LoopEvent[];
 }
 
@@ -60,6 +80,8 @@ export interface LiveLoopsState {
   patterns: LoopPattern[];
   scenes: LoopScene[];
   midiMappings: MidiMapping[];
+  recordedEvents: LoopMidiEvent[];
+  recordingTrackId: string | null;
 }
 
 export interface LoopClockEvent {
@@ -86,6 +108,8 @@ export function createDefaultLoopTrack(index = 0): LoopTrack {
     solo: false,
     length: 16,
     division: "1/16",
+    mode: index === 0 ? "note" : "drum",
+    fx: { reverb: 0, delay: 0, chorus: 0, comp: 0 },
     events: [],
   };
 }
@@ -108,6 +132,8 @@ export function createDefaultLiveLoops(): LiveLoopsState {
     patterns: [pattern],
     scenes: [{ id: "loop-scene-1", name: "SCENE 1", patternIds: [pattern.id], quantize: "1/16" }],
     midiMappings: [],
+    recordedEvents: [],
+    recordingTrackId: null,
   };
 }
 
@@ -152,10 +178,14 @@ export function sanitizeLiveLoops(input: Partial<LiveLoopsState> | null | undefi
               volume: Math.max(0, Math.min(1, Number(track.volume) || 0)),
               pan: Math.max(-1, Math.min(1, Number(track.pan) || 0)),
               length: Math.max(1, Math.min(128, Math.round(Number(track.length) || 16))),
+              mode: (track.mode === "note" ? "note" : "drum") as LoopStepKind,
+              fx: { ...createDefaultLoopTrack(tIndex).fx, ...(track.fx ?? {}) },
               events: Array.isArray(track.events) ? track.events.filter((event) => Number.isFinite(event.step)).map((event) => ({
                 ...event,
-                step: Math.max(0, Math.round(event.step)),
+                step: Math.max(0, Math.round(Number(event.step) * 2) / 2),
                 velocity: Math.max(0, Math.min(1, Number(event.velocity) || 0)),
+                durationSteps: Math.max(0.5, Math.round(Number(event.durationSteps ?? 1) * 2) / 2),
+                gate: Math.max(0.05, Math.min(1, Number(event.gate ?? 1))),
               })) : [],
             }))
           : base.patterns[0].tracks,
@@ -183,6 +213,15 @@ export function sanitizeLiveLoops(input: Partial<LiveLoopsState> | null | undefi
     patterns,
     scenes,
     midiMappings: Array.isArray(input?.midiMappings) ? input!.midiMappings : [],
+    recordedEvents: Array.isArray(input?.recordedEvents) ? input!.recordedEvents.filter((e) => Number.isFinite(e.note) && Number.isFinite(e.beat)).map((e) => ({
+      ...e,
+      note: Math.max(0, Math.min(127, Math.round(e.note))),
+      velocity: Math.max(0, Math.min(1, Number(e.velocity) || 0)),
+      channel: Math.max(0, Math.min(15, Math.round(Number(e.channel) || 0))),
+      beat: Math.max(0, Number(e.beat)),
+      durationBeats: Math.max(0.03125, Number(e.durationBeats ?? 0.25)),
+    })) : [],
+    recordingTrackId: typeof input?.recordingTrackId === "string" ? input.recordingTrackId : null,
   };
 }
 
@@ -198,7 +237,7 @@ export class SharedLoopClock {
 
   tick(state: LiveLoopsState, audioTime: number): void {
     if (!state.playing) { this.lastAudioTime = audioTime; this.wasPlaying = false; return; }
-    const stepsPerBeat = 4;
+    const stepsPerBeat = state.quantize === "1/32" ? 8 : 4;
     const stepDuration = 60 / state.bpm / stepsPerBeat;
     const absoluteStep = Math.floor(audioTime / stepDuration);
     // A pausa deixa o AudioContext avançar. Ao retornar, reancora no passo
@@ -215,22 +254,25 @@ export class SharedLoopClock {
     const activeTracks = state.patterns.filter((pattern) => activePatternIds.has(pattern.id)).flatMap((pattern) => pattern.tracks);
     const hasSolo = activeTracks.some((track) => track.solo);
     for (let step = this.lastStep + 1; step <= absoluteStep; step++) {
-      this.emit({ type: "step", step, at: step * stepDuration });
+      const musicalStep = state.quantize === "1/32" ? step / 2 : step;
+      this.emit({ type: "step", step: musicalStep, at: step * stepDuration });
       for (const patternId of scene?.patternIds ?? []) {
         const pattern = state.patterns.find((candidate) => candidate.id === patternId);
         for (const track of pattern?.tracks ?? []) {
-          const event = track.events.find((candidate) => candidate.enabled && candidate.step === step % track.length);
+          const loopLength = track.length * (track.division === "1/32" ? 2 : 1);
+          const eventStep = musicalStep % loopLength;
+          const event = track.events.find((candidate) => candidate.enabled && Math.abs(candidate.step - eventStep) < 0.001);
           if (event && track.enabled && !track.muted && (!hasSolo || track.solo)) {
-            this.emit({ type: "step", patternId: pattern?.id, trackId: track.id, event, trackVolume: track.volume, step, at: step * stepDuration });
+            this.emit({ type: "step", patternId: pattern?.id, trackId: track.id, event, trackVolume: track.volume, step: musicalStep, at: step * stepDuration });
           }
         }
       }
     }
     this.lastStep = absoluteStep;
     if (!state.queuedSceneId) this.sceneQueued = false;
-    if (state.queuedSceneId && !this.sceneQueued && absoluteStep % 16 === 0) {
+    if (state.queuedSceneId && !this.sceneQueued && absoluteStep % (state.quantize === "1/32" ? 32 : 16) === 0) {
       this.sceneQueued = true;
-      this.emit({ type: "scene", step: absoluteStep, at: absoluteStep * stepDuration });
+      this.emit({ type: "scene", step: state.quantize === "1/32" ? absoluteStep / 2 : absoluteStep, at: absoluteStep * stepDuration });
     }
   }
 }

@@ -6,6 +6,7 @@
 
 import { HostBridge } from "./bridge";
 import { MarttEngine } from "./audio/engine";
+import { EffectsChain } from "./audio/effects";
 import { collectAndroidDiagnostics } from "./diagnostics";
 import { DEFAULT_WAVE3_STATE, Wave3Engine, type Wave3State } from "./audio/wave3";
 import { StagePadsEngine } from "./audio/stage-pads";
@@ -67,7 +68,7 @@ import {
 import { buildStagePadsPanel, createStationLogo, type StagePadsPanelDeps } from "./ui/panel-stage-pads";
 import { buildWave3Panel, type Wave3PanelDeps } from "./ui/panel-wave3";
 import { buildLoopfyliPanel } from "./ui/panel-loopfyli";
-import { SharedLoopClock, sanitizeLiveLoops } from "./loops/loopfyli";
+import { SharedLoopClock, sanitizeLiveLoops, type LoopTrack } from "./loops/loopfyli";
 const GENERALUSER_SF2_FILE = "GeneralUser-GS.sf2";
 
 const bridge = new HostBridge();
@@ -81,6 +82,37 @@ for (const part of PART_IDS) {
 }
 const wave3For = (part: PartId = store.get().ui.activePart): Wave3Engine => wave3ByPart.get(part) ?? wave3ByPart.get("PIANO")!;
 const wave3 = wave3For();
+interface LoopTrackAudio {
+  input: GainNode;
+  pan: StereoPannerNode;
+  fx: EffectsChain;
+  synth: Wave3Engine;
+}
+const loopTrackAudio = new Map<string, LoopTrackAudio>();
+function loopAudioFor(track: LoopTrack): LoopTrackAudio {
+  const existing = loopTrackAudio.get(track.id);
+  if (existing) return existing;
+  const input = engine.ctx.createGain();
+  const pan = engine.ctx.createStereoPanner();
+  const fx = new EffectsChain(engine.ctx);
+  input.connect(pan);
+  pan.connect(fx.input);
+  fx.output.connect(engine.auxInput);
+  const synth = new Wave3Engine(engine.ctx, input, DEFAULT_WAVE3_STATE);
+  const runtime = { input, pan, fx, synth };
+  loopTrackAudio.set(track.id, runtime);
+  applyLoopTrackAudio(track, runtime);
+  return runtime;
+}
+function applyLoopTrackAudio(track: LoopTrack, runtime = loopAudioFor(track)): void {
+  const now = engine.ctx.currentTime;
+  runtime.input.gain.setTargetAtTime(track.enabled && !track.muted ? Math.max(0, Math.min(1, track.volume)) : 0, now, 0.012);
+  runtime.pan.pan.setTargetAtTime(Math.max(-1, Math.min(1, track.pan)), now, 0.012);
+  runtime.fx.setReverb({ on: track.fx.reverb > 0.001, mix: track.fx.reverb * 0.55, size: 0.42, decay: 0.5, damp: 0.4 });
+  runtime.fx.setDelay({ on: track.fx.delay > 0.001, mix: track.fx.delay * 0.45, time: 60 / store.get().liveLoops.bpm / 2, feedback: 0.2 + track.fx.delay * 0.35, pingpong: true });
+  runtime.fx.setChorus({ on: track.fx.chorus > 0.001, mix: track.fx.chorus * 0.55, rate: 0.45, depth: 0.35, spread: 0.8 });
+  runtime.fx.setComp({ on: track.fx.comp > 0.001, threshold: -10 - track.fx.comp * 16, ratio: 2 + track.fx.comp * 5, attack: 0.006, release: 0.18, makeup: track.fx.comp * 2 });
+}
 /** Station Pads: Musical Pads (12 blocos cromáticos) + Drum Pads + clock. */
 const station = new StationController({
   store,
@@ -101,15 +133,24 @@ const loopClock = new SharedLoopClock((clockEvent) => {
   store.patchUi({ loopStep: clockEvent.step });
   const event = clockEvent.event;
   if (!event || !event.enabled) return;
+  const liveState = store.get().liveLoops;
+  const activePattern = liveState.patterns.find((p) => p.id === clockEvent.patternId);
+  const track = activePattern?.tracks.find((t) => t.id === clockEvent.trackId);
+  if (!track) return;
+  const runtime = loopAudioFor(track);
+  applyLoopTrackAudio(track, runtime);
   if (event.kind === "drum" && event.drum) {
     const slot = station.state.drums.pads.find((candidate) => candidate.role === event.drum);
-    if (slot) stagePads.triggerPad(slot, event.velocity * (clockEvent.trackVolume ?? 1), engine.ctx.currentTime);
+    if (slot) stagePads.triggerPad(slot, event.velocity, engine.ctx.currentTime, runtime.input);
     return;
   }
   if (event.kind === "note" && event.note !== undefined) {
-    const synth = wave3For(event.part ?? store.get().ui.activePart);
-    synth.noteOn(event.note, Math.round(event.velocity * (clockEvent.trackVolume ?? 1) * 127));
-    window.setTimeout(() => synth.noteOff(event.note!), Math.max(40, Math.round((event.durationSteps ?? 1) * 60_000 / store.get().liveLoops.bpm / 4)));
+    const source = wave3For(event.part ?? store.get().ui.activePart);
+    const sourceState = source.getState();
+    runtime.synth.applyState({ ...sourceState, enabled: true });
+    runtime.synth.noteOn(event.note, Math.round(event.velocity * 127));
+    const gate = Math.max(0.05, Math.min(1, event.gate ?? 1));
+    window.setTimeout(() => runtime.synth.noteOff(event.note!), Math.max(20, Math.round((event.durationSteps ?? 1) * gate * 60_000 / store.get().liveLoops.bpm / 4)));
   }
 });
 stagePads.onTick(() => loopClock.tick(store.get().liveLoops, engine.ctx.currentTime));
@@ -122,6 +163,33 @@ let midiStatus: { available: boolean; error: string | null; sysex: boolean } = {
   error: "não inicializado",
   sysex: false,
 };
+let loopRecordOrigin = 0;
+const loopRecordedActive = new Map<string, { index: number; started: number }>();
+
+function recordLoopMidi(ev: MidiEvent): void {
+  const state = store.get();
+  if (!state.liveLoops.recording || (ev.type !== "noteon" && ev.type !== "noteoff")) return;
+  if (!loopRecordOrigin) loopRecordOrigin = ev.timestamp || performance.now();
+  const beat = Math.max(0, ((ev.timestamp || performance.now()) - loopRecordOrigin) / 60000 * state.liveLoops.bpm);
+  const trackId = state.liveLoops.recordingTrackId ?? state.liveLoops.patterns[0]?.tracks[0]?.id;
+  if (!trackId) return;
+  if (ev.type === "noteon") {
+    store.update((draft) => {
+      draft.liveLoops.recordedEvents.push({ type: "noteon", note: ev.data1, velocity: ev.data2 / 127, channel: ev.channel, beat });
+      draft.liveLoops.recordingTrackId = trackId;
+    });
+    loopRecordedActive.set(`${ev.channel}:${ev.data1}`, { index: store.get().liveLoops.recordedEvents.length - 1, started: beat });
+    return;
+  }
+  const active = loopRecordedActive.get(`${ev.channel}:${ev.data1}`);
+  if (!active) return;
+  store.update((draft) => {
+    const item = draft.liveLoops.recordedEvents[active.index];
+    if (item) item.durationBeats = Math.max(0.03125, beat - active.started);
+  });
+  loopRecordedActive.delete(`${ev.channel}:${ev.data1}`);
+}
+
 let sustainOn = false;
 let modValue = 0;
 let pitchBendValue = 0;
@@ -371,6 +439,7 @@ function pushLog(ev: MidiEvent, device: string): void {
 }
 
 function handleMidiEvent(ev: MidiEvent, device: string): void {
+  recordLoopMidi(ev);
   // Station Pads: notas aprendidas, oitava MIDI dos 12 blocos e GM canal 10.
   // Vem antes do filtro de canal para a bateria eletrônica (canal 10) funcionar.
   if ((ev.type === "noteon" || ev.type === "noteoff") && station.handleNote(ev.type, ev.data1, ev.data2, ev.channel)) {
@@ -1295,7 +1364,18 @@ const stagePadsPanelDeps: StagePadsPanelDeps = {
 };
 const loopfyliPanel = buildLoopfyliPanel({
   getState: () => store.get().liveLoops,
-  update: (mutate) => { store.update((draft) => mutate(draft.liveLoops)); schedulePersist(); },
+  update: (mutate) => {
+    const wasRecording = store.get().liveLoops.recording;
+    store.update((draft) => mutate(draft.liveLoops));
+    const nowRecording = store.get().liveLoops.recording;
+    if (!wasRecording && nowRecording) {
+      loopRecordOrigin = performance.now();
+      loopRecordedActive.clear();
+      store.update((draft) => { draft.liveLoops.recordedEvents = []; });
+    }
+    if (wasRecording && !nowRecording) loopRecordedActive.clear();
+    schedulePersist();
+  },
   transport: (action) => {
     store.update((draft) => { draft.liveLoops.playing = action === "start"; if (action === "stop") draft.liveLoops.queuedSceneId = null; });
     if (action === "stop") loopClock.reset();

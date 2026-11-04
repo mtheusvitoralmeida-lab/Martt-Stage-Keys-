@@ -377,7 +377,7 @@ export class StagePadsEngine {
     return null;
   }
 
-  private playBuffer(buffer: AudioBuffer, volume: number, pitch: number, tone: number, time: number, reverb = 0): DrumVoice {
+  private playBuffer(buffer: AudioBuffer, volume: number, pitch: number, tone: number, time: number, reverb = 0, destination: AudioNode = this.drumBus): DrumVoice {
     const ctx = this.ctx;
     while (this.drumVoices.size >= MAX_DRUM_VOICES) {
       const oldest = this.drumVoices.values().next().value as DrumVoice | undefined;
@@ -409,9 +409,9 @@ export class StagePadsEngine {
       padFx.setCreative({ on: false, cutoff: 18000, resonance: 0, drive: 0, phaserRate: 0.25, phaserDepth: 0, phaserMix: 0 });
       padFx.setComp({ on: false, threshold: 0, ratio: 1, attack: 0.003, release: 0.1, makeup: 0 });
       gain.connect(padFx.input);
-      padFx.output.connect(this.drumBus);
+      padFx.output.connect(destination);
     } else {
-      gain.connect(this.drumBus);
+      gain.connect(destination);
     }
     const voice: DrumVoice = { src, gain, padFx };
     this.drumVoices.add(voice);
@@ -440,7 +440,7 @@ export class StagePadsEngine {
   }
 
   /** Dispara um Drum Pad. Retorna false se o bloco não tiver som carregado. */
-  triggerPad(slot: DrumPadSlot, velocity = 1, time = this.ctx.currentTime): boolean {
+  triggerPad(slot: DrumPadSlot, velocity = 1, time = this.ctx.currentTime, destination?: AudioNode): boolean {
     const buffer = this.bufferFor(slot);
     if (!buffer) return false;
     const when = Math.max(time, this.ctx.currentTime);
@@ -451,7 +451,8 @@ export class StagePadsEngine {
     }
     const amount = Math.max(0, Math.min(1, slot.effectAmount));
     const baseReverb = slot.effect === "none" || slot.effect === "reverb" ? slot.reverb : 0;
-    const voice = this.playBuffer(buffer, slot.volume * Math.max(0.05, Math.min(1, velocity)), slot.pitch, slot.tone, when, slot.effect === "reverb" ? Math.max(baseReverb, amount) : baseReverb);
+    const output = destination ?? this.drumBus;
+    const voice = this.playBuffer(buffer, slot.volume * Math.max(0.05, Math.min(1, velocity)), slot.pitch, slot.tone, when, slot.effect === "reverb" ? Math.max(baseReverb, amount) : baseReverb, output);
     if (slot.effect !== "none" && slot.effect !== "reverb" && amount > 0.001) {
       const fx = new EffectsChain(this.ctx);
       fx.setReverb({ on: false, mix: 0, size: 0.4, decay: 0.5, damp: 0.4 });
@@ -461,7 +462,7 @@ export class StagePadsEngine {
       fx.setComp({ on: slot.effect === "compressor", threshold: -8 - amount * 20, ratio: 2 + amount * 6, attack: 0.004, release: 0.12, makeup: amount * 3 });
       voice.gain.disconnect();
       voice.gain.connect(fx.input);
-      fx.output.connect(this.drumBus);
+      fx.output.connect(output);
       voice.padFx = fx;
     }
     if (role === "openhat") this.openHat = voice;
