@@ -39,6 +39,7 @@ import {
   describeTarget,
   midiToName,
   partPlaysNote,
+  PART_IDS,
   type FaderId,
   type MidiMapping,
   type PartId,
@@ -73,7 +74,12 @@ const engine = new MarttEngine();
 const stagePads = new StagePadsEngine(engine, engine.auxInput);
 const library = new Library();
 const store = new Store();
-const wave3 = new Wave3Engine(engine.ctx, engine.auxInput, store.get().wave3);
+const wave3ByPart = new Map<PartId, Wave3Engine>();
+for (const part of PART_IDS) {
+  wave3ByPart.set(part, new Wave3Engine(engine.ctx, engine.auxInput, store.get().wave3ByPart[part] ?? store.get().wave3));
+}
+const wave3For = (part: PartId = store.get().ui.activePart): Wave3Engine => wave3ByPart.get(part) ?? wave3ByPart.get("PIANO")!;
+const wave3 = wave3For();
 /** Station Pads: Musical Pads (12 blocos cromáticos) + Drum Pads + clock. */
 const station = new StationController({
   store,
@@ -200,7 +206,7 @@ function syncWave3FromPreset(preset: PresetData): void {
     draft.wave3ByPart = structuredClone(map);
     draft.wave3 = structuredClone(saved);
   });
-  wave3.applyState(saved);
+  for (const part of PART_IDS) wave3For(part).applyState(map[part] ?? (part === active ? saved : DEFAULT_WAVE3_STATE));
 }
 
 function persistCurrent(): void {
@@ -299,12 +305,12 @@ function routeNoteOn(midi: number, velocity: number): void {
   activeNotes.add(midi);
   keyboard.highlight(midi, true);
   const state = store.get();
-  wave3.noteOn(midi, velocity);
   const parts: PartId[] = [];
   for (const part of state.preset.parts) {
     if (!part.instrumentId) continue;
     if (!partPlaysNote(part, midi, state.preset.splitPoint)) continue;
     engine.noteOn(part.id, midi, velocity);
+    wave3For(part.id).noteOn(midi, velocity);
     parts.push(part.id);
   }
   if (parts.length > 0) activeRouting.set(midi, parts);
@@ -313,11 +319,13 @@ function routeNoteOn(midi: number, velocity: number): void {
 }
 
 function routeNoteOff(midi: number): void {
-  wave3.noteOff(midi);
   keyboard.highlight(midi, false);
   const parts = activeRouting.get(midi);
   if (parts) {
-    for (const part of parts) engine.noteOff(part, midi);
+    for (const part of parts) {
+      engine.noteOff(part, midi);
+      wave3For(part).noteOff(midi);
+    }
     activeRouting.delete(midi);
   }
   activeNotes.delete(midi);
@@ -394,7 +402,7 @@ function handleMidiEvent(ev: MidiEvent, device: string): void {
     case "pitchbend":
       pitchBendValue = clamp(ev.bend, -1, 1);
       engine.applyPitchBend(pitchBendValue * 2);
-      wave3.setPitchBend(pitchBendValue);
+      for (const synth of wave3ByPart.values()) synth.setPitchBend(pitchBendValue);
       if (pitchBendControl) pitchBendControl.value = String(pitchBendValue);
       if (pitchBendReadout) pitchBendReadout.textContent = `${pitchBendValue >= 0 ? "+" : ""}${Math.round(pitchBendValue * 100)}%`;
       break;
@@ -442,7 +450,7 @@ function handleCc(cc: number, value: number): void {
     case 1: // modulação -> brilho
       modValue = v;
       engine.applyModulation(v);
-      wave3.setModulation(v);
+      for (const synth of wave3ByPart.values()) synth.setModulation(v);
       if (modulationControl) modulationControl.value = String(modValue);
       if (modulationReadout) modulationReadout.textContent = `${Math.round(modValue * 100)}%`;
       break;
@@ -705,7 +713,7 @@ function resetToDefaults(): void {
   // O Station Pads é silenciado, mas seus blocos/MP3/sets do usuário são
   // preservados (ele tem o próprio "Restaurar Station Pads" com confirmação).
   stagePads.panic();
-  wave3.allNotesOff();
+  for (const synth of wave3ByPart.values()) synth.allNotesOff();
   if (store.get().pads.clock.loop) station.toggleLoop();
   if (store.get().pads.clock.metronome) station.toggleMetronome();
   sceneTheme = "green";
@@ -750,7 +758,7 @@ function resetToDefaults(): void {
       level: 0,
     };
   });
-  wave3.applyState(store.get().wave3);
+  for (const part of PART_IDS) wave3For(part).applyState(store.get().wave3ByPart[part] ?? store.get().wave3);
   keyboard.setSplitPoint(factory.splitPoint);
   keyboard.setRange(48, whiteKeys());
   void applyPresetToEngine(factory, true).then(() => {
@@ -1063,7 +1071,7 @@ const panelDeps: PanelDeps = {
           draft.wave3 = structuredClone(next);
           draft.wave3ByPart[part] = structuredClone(next);
         });
-        wave3.applyState(next);
+        wave3For(part).applyState(next);
       }
     },
     shiftKeyboardOctave(delta) {
@@ -1197,7 +1205,7 @@ const panelDeps: PanelDeps = {
         d.wave3ByPart[part] = structuredClone(saved);
         d.preset.wave3ByPart = { ...(d.preset.wave3ByPart ?? {}), [part]: structuredClone(saved) };
       });
-      wave3.applyState(saved);
+      wave3For(part).applyState(saved);
       store.patchUi({ tab: "WAVE3", status: `WAVE-3 · ${part}` });
       void bridge.mirrorSave(`martt.wave3.${part}.v1`, JSON.stringify(saved));
     },
@@ -1208,7 +1216,7 @@ const panelDeps: PanelDeps = {
         if (d.ui.activePart === part) d.wave3 = structuredClone(reset);
         d.preset.wave3ByPart = { ...(d.preset.wave3ByPart ?? {}), [part]: structuredClone(reset) };
       });
-      if (store.get().ui.activePart === part) wave3.applyState(reset);
+      wave3For(part).applyState(reset);
       void bridge.mirrorSave(`martt.wave3.${part}.v1`, JSON.stringify(reset));
       schedulePersist();
       toast(`CONFIGURAÇÃO ${part} RESTAURADA`);
@@ -1260,7 +1268,7 @@ const stagePadsPanelDeps: StagePadsPanelDeps = {
   openDesign: () => window.dispatchEvent(new CustomEvent("martt:module-design", { detail: "STATION" })),
 };
 const wave3PanelDeps: Wave3PanelDeps = {
-  wave: wave3,
+  wave: { applyState: (next: Wave3State) => wave3For().applyState(next) } as Wave3Engine,
   getState: () => store.get().wave3,
   update: (mutate) => {
     store.update((draft) => {
@@ -1271,7 +1279,7 @@ const wave3PanelDeps: Wave3PanelDeps = {
         [draft.ui.activePart]: structuredClone(draft.wave3),
       };
     });
-    wave3.applyState(store.get().wave3);
+    wave3For().applyState(store.get().wave3);
     void bridge.mirrorSave(`martt.wave3.${store.get().ui.activePart}.v1`, JSON.stringify(store.get().wave3));
   },
   setTab: (tab) => store.patchUi({ tab }),
@@ -1979,7 +1987,7 @@ async function bootEngine(): Promise<void> {
       const active = draft.ui.activePart;
       draft.wave3 = structuredClone(draft.wave3ByPart[active] ?? draft.wave3);
     });
-    wave3.applyState(store.get().wave3);
+    for (const part of PART_IDS) wave3For(part).applyState(store.get().wave3ByPart[part] ?? store.get().wave3);
   } catch {
     /* preset Wave-3 opcional; mantém Init Synth se o armazenamento estiver inválido */
   }

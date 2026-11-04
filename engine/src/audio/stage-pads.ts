@@ -251,9 +251,10 @@ export class StagePadsEngine {
   padOn(pad: number): boolean {
     if (pad < 0 || pad > 11 || this.activePads.has(pad)) return false;
     const pitches = this.layers.map((_, i) => this.startLayerNote(i, pad));
+    if (!pitches.some((p) => p !== null)) return false;
     this.activePads.set(pad, pitches);
     this.emitPads();
-    return pitches.some((p) => p !== null);
+    return true;
   }
 
   padOff(pad: number): void {
@@ -418,8 +419,7 @@ export class StagePadsEngine {
       this.drumVoices.delete(voice);
       try {
         gain.disconnect();
-        voice.padFx?.input.disconnect();
-        voice.padFx?.output.disconnect();
+        voice.padFx?.dispose();
       } catch {
         /* já desconectado */
       }

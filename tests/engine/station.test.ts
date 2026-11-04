@@ -11,6 +11,10 @@ describe("Station Pads v3", () => {
     expect(new Set(ids).size).toBe(48);
   });
 
+  it("inicia no modo solo para que um novo Musical Pad substitua o anterior", () => {
+    expect(defaultStationState().musical.playMode).toBe("SOLO");
+  });
+
   it("migra um estado v2 para o primeiro banco sem perder o timbre ativo", () => {
     const state = migrateStationState({
       version: 2,

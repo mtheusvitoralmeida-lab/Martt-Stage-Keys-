@@ -207,6 +207,20 @@ export class Reverb {
   getState(): ReverbState {
     return { ...this.state };
   }
+
+  dispose(): void {
+    if (this.pending !== null) {
+      clearTimeout(this.pending);
+      this.pending = null;
+    }
+    try {
+      this.input.disconnect();
+      this.output.disconnect();
+      this.conv.disconnect();
+      this.dry.disconnect();
+      this.wet.disconnect();
+    } catch { /* já desconectado */ }
+  }
 }
 
 /** Delay com realimentação e opção ping-pong. */
@@ -359,6 +373,24 @@ export class Chorus {
   getState(): ChorusState {
     return { ...this.state };
   }
+
+  dispose(): void {
+    try { this.lfo1.stop(); this.lfo2.stop(); } catch { /* já parados */ }
+    try {
+      this.input.disconnect();
+      this.output.disconnect();
+      this.dry.disconnect();
+      this.wet.disconnect();
+      this.d1.disconnect();
+      this.d2.disconnect();
+      this.depth1.disconnect();
+      this.depth2.disconnect();
+      this.pan1.disconnect();
+      this.pan2.disconnect();
+      this.lfo1.disconnect();
+      this.lfo2.disconnect();
+    } catch { /* já desconectado */ }
+  }
 }
 
 /** Módulo criativo: saturação, filtro tonal e phaser estéreo. */
@@ -447,6 +479,21 @@ export class CreativeFx {
   getState(): CreativeFxState {
     return { ...this.state };
   }
+
+  dispose(): void {
+    try { this.lfo.stop(); } catch { /* já parado */ }
+    try {
+      this.input.disconnect();
+      this.output.disconnect();
+      this.dry.disconnect();
+      this.wet.disconnect();
+      this.shaper.disconnect();
+      this.filter.disconnect();
+      this.stages.forEach((stage) => stage.disconnect());
+      this.lfo.disconnect();
+      this.lfoDepth.disconnect();
+    } catch { /* já desconectado */ }
+  }
 }
 
 /** Cadeia completa do barramento de efeitos. */
@@ -496,5 +543,21 @@ export class EffectsChain {
   }
   setCreative(s: Partial<CreativeFxState>): void {
     this.creative.set(s);
+  }
+
+  dispose(): void {
+    try {
+      this.input.disconnect();
+      this.output.disconnect();
+      this.eq.input.disconnect();
+      this.eq.output.disconnect();
+      this.comp.input.disconnect();
+      this.comp.output.disconnect();
+      this.delay.input.disconnect();
+      this.delay.output.disconnect();
+    } catch { /* já desconectado */ }
+    this.chorus.dispose();
+    this.creative.dispose();
+    this.reverb.dispose();
   }
 }

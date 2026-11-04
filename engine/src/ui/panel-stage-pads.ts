@@ -360,6 +360,7 @@ export function buildStagePadsPanel(deps: StagePadsPanelDeps): Panel {
         /* sem captura */
       }
       pointers.add(ev.pointerId);
+      if (station.state.musical.playMode === "HOLD") station.padPress(i);
       editTimers.set(ev.pointerId, window.setTimeout(() => {
         editTimers.delete(ev.pointerId);
         if (pointers.has(ev.pointerId)) {
@@ -376,8 +377,8 @@ export function buildStagePadsPanel(deps: StagePadsPanelDeps): Panel {
       if (timer !== undefined) window.clearTimeout(timer);
       editTimers.delete(ev.pointerId);
       if (!wasLongPress) {
-        station.padPress(i);
-        station.padRelease(i);
+        if (station.state.musical.playMode === "HOLD") station.padRelease(i);
+        else station.padPress(i);
       }
     };
     b.addEventListener("pointerup", end);
@@ -388,7 +389,10 @@ export function buildStagePadsPanel(deps: StagePadsPanelDeps): Panel {
       if ((ev.key === "Enter" || ev.key === " ") && !ev.repeat) {
         ev.preventDefault();
         if (editMode) openBlockEditor(i);
-        else station.padPress(i);
+        else {
+          station.padPress(i);
+          if (station.state.musical.playMode === "HOLD") return;
+        }
       }
     });
     b.addEventListener("keyup", (ev) => {
