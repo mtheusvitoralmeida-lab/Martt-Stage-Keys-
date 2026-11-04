@@ -214,5 +214,12 @@ export class Wave3Engine {
     }
   }
   private release(v: WaveVoice, seconds: number): void { if (v.released) return; v.released = true; const now = this.ctx.currentTime; const rel = Math.max(0.02, seconds); hold(v.amp.gain, now); v.amp.gain.setTargetAtTime(0.0001, now, rel / 3); hold(v.filter.frequency, now); v.filter.frequency.setTargetAtTime(clamp(this.state.filter.cutoff, 40, 19000), now, rel / 3); for (const osc of v.oscillators) { try { osc.stop(now + rel * 3 + 0.03); } catch { /* já finalizado */ } } try { v.lfo.stop(now + rel * 3 + 0.03); } catch { /* já finalizado */ } }
-  dispose(): void { this.allNotesOff(); try { this.output.disconnect(); this.filterBus.disconnect(); } catch { /* já desconectado */ } }
+  dispose(): void {
+    this.allNotesOff();
+    try {
+      this.output.disconnect();
+      this.filterBus.disconnect();
+      this.effects.dispose();
+    } catch { /* já desconectado */ }
+  }
 }

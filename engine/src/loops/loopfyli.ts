@@ -36,6 +36,9 @@ export interface LoopMidiEvent {
   channel: number;
   beat: number;
   durationBeats?: number;
+  /** Identidade da origem para não misturar tracks com IDs legados repetidos. */
+  patternId?: string;
+  trackId?: string;
 }
 
 export interface LoopTrack {
@@ -81,6 +84,7 @@ export interface LiveLoopsState {
   scenes: LoopScene[];
   midiMappings: MidiMapping[];
   recordedEvents: LoopMidiEvent[];
+  recordingPatternId: string | null;
   recordingTrackId: string | null;
 }
 
@@ -133,6 +137,7 @@ export function createDefaultLiveLoops(): LiveLoopsState {
     scenes: [{ id: "loop-scene-1", name: "SCENE 1", patternIds: [pattern.id], quantize: "1/16" }],
     midiMappings: [],
     recordedEvents: [],
+    recordingPatternId: null,
     recordingTrackId: null,
   };
 }
@@ -165,6 +170,12 @@ export function importLiveLoops(serialized: string): LiveLoopsState {
 
 export function sanitizeLiveLoops(input: Partial<LiveLoopsState> | null | undefined): LiveLoopsState {
   const base = createDefaultLiveLoops();
+  const safeUnit = (value: unknown, fallback: number, min: number, max: number): number => {
+    const n = Number(value);
+    return Number.isFinite(n) ? Math.max(min, Math.min(max, n)) : fallback;
+  };
+  const safeDivision = (value: unknown, fallback: LoopDivision): LoopDivision =>
+    value === "1/4" || value === "1/8" || value === "1/16" || value === "1/32" ? value : fallback;
   const patterns = Array.isArray(input?.patterns) && input.patterns.length
     ? input!.patterns.map((raw, pIndex) => ({
         ...createDefaultLoopPattern(String(raw.id || `loop-pattern-${pIndex + 1}`), String(raw.name || `PATTERN ${pIndex + 1}`)),
@@ -175,17 +186,22 @@ export function sanitizeLiveLoops(input: Partial<LiveLoopsState> | null | undefi
               ...createDefaultLoopTrack(tIndex),
               ...track,
               id: String(track.id || `loop-track-${tIndex + 1}`),
-              volume: Math.max(0, Math.min(1, Number(track.volume) || 0)),
-              pan: Math.max(-1, Math.min(1, Number(track.pan) || 0)),
+              volume: safeUnit(track.volume, 0.8, 0, 1),
+              pan: safeUnit(track.pan, 0, -1, 1),
               length: Math.max(1, Math.min(128, Math.round(Number(track.length) || 16))),
               mode: (track.mode === "note" ? "note" : "drum") as LoopStepKind,
-              fx: { ...createDefaultLoopTrack(tIndex).fx, ...(track.fx ?? {}) },
+              fx: {
+                reverb: safeUnit(track.fx?.reverb, 0, 0, 1),
+                delay: safeUnit(track.fx?.delay, 0, 0, 1),
+                chorus: safeUnit(track.fx?.chorus, 0, 0, 1),
+                comp: safeUnit(track.fx?.comp, 0, 0, 1),
+              },
               events: Array.isArray(track.events) ? track.events.filter((event) => Number.isFinite(event.step)).map((event) => ({
                 ...event,
                 step: Math.max(0, Math.round(Number(event.step) * 2) / 2),
-                velocity: Math.max(0, Math.min(1, Number(event.velocity) || 0)),
-                durationSteps: Math.max(0.5, Math.round(Number(event.durationSteps ?? 1) * 2) / 2),
-                gate: Math.max(0.05, Math.min(1, Number(event.gate ?? 1))),
+                velocity: safeUnit(event.velocity, 0.8, 0, 1),
+                durationSteps: Math.max(0.5, Math.round(safeUnit(event.durationSteps, 1, 0.5, 128) * 2) / 2),
+                gate: safeUnit(event.gate, 1, 0.05, 1),
               })) : [],
             }))
           : base.patterns[0].tracks,
@@ -196,7 +212,7 @@ export function sanitizeLiveLoops(input: Partial<LiveLoopsState> | null | undefi
         id: String(scene.id || `loop-scene-${i + 1}`),
         name: String(scene.name || `SCENE ${i + 1}`).slice(0, 32),
         patternIds: Array.isArray(scene.patternIds) ? scene.patternIds.filter((id) => patterns.some((p) => p.id === id)) : [patterns[0].id],
-        quantize: scene.quantize || "1/16",
+        quantize: safeDivision(scene.quantize, "1/16"),
       }))
     : base.scenes;
   const activeSceneId = scenes.some((scene) => scene.id === input?.activeSceneId) ? String(input!.activeSceneId) : scenes[0].id;
@@ -205,7 +221,7 @@ export function sanitizeLiveLoops(input: Partial<LiveLoopsState> | null | undefi
     ...input,
     bpm: Math.max(30, Math.min(240, Math.round(Number(input?.bpm) || base.bpm))),
     metronome: Boolean(input?.metronome),
-    quantize: input?.quantize || base.quantize,
+    quantize: safeDivision(input?.quantize, base.quantize),
     playing: Boolean(input?.playing),
     recording: Boolean(input?.recording),
     activeSceneId,
@@ -216,12 +232,20 @@ export function sanitizeLiveLoops(input: Partial<LiveLoopsState> | null | undefi
     recordedEvents: Array.isArray(input?.recordedEvents) ? input!.recordedEvents.filter((e) => Number.isFinite(e.note) && Number.isFinite(e.beat)).map((e) => ({
       ...e,
       note: Math.max(0, Math.min(127, Math.round(e.note))),
-      velocity: Math.max(0, Math.min(1, Number(e.velocity) || 0)),
+      velocity: safeUnit(e.velocity, 0.8, 0, 1),
       channel: Math.max(0, Math.min(15, Math.round(Number(e.channel) || 0))),
       beat: Math.max(0, Number(e.beat)),
-      durationBeats: Math.max(0.03125, Number(e.durationBeats ?? 0.25)),
+      durationBeats: safeUnit(e.durationBeats, 0.25, 0.03125, 128),
+      ...(typeof e.patternId === "string" ? { patternId: e.patternId } : {}),
+      ...(typeof e.trackId === "string" ? { trackId: e.trackId } : {}),
     })) : [],
-    recordingTrackId: typeof input?.recordingTrackId === "string" ? input.recordingTrackId : null,
+    recordingPatternId: typeof input?.recordingPatternId === "string" && patterns.some((pattern) => pattern.id === input.recordingPatternId)
+      ? input.recordingPatternId
+      : null,
+    recordingTrackId: typeof input?.recordingTrackId === "string"
+      && patterns.some((pattern) => pattern.tracks.some((track) => track.id === input.recordingTrackId))
+      ? input.recordingTrackId
+      : null,
   };
 }
 
@@ -233,14 +257,25 @@ export class SharedLoopClock {
   private wasPlaying = false;
   private phase = 0;
   private started = false;
+  private lastFactor = 1;
   constructor(private readonly emit: (event: LoopClockEvent) => void) {}
 
-  reset(): void { this.lastStep = -1; this.sceneQueued = false; this.lastAudioTime = null; this.wasPlaying = false; this.phase = 0; this.started = false; }
+  reset(): void { this.lastStep = -1; this.sceneQueued = false; this.lastAudioTime = null; this.wasPlaying = false; this.phase = 0; this.started = false; this.lastFactor = 1; }
 
   tick(state: LiveLoopsState, audioTime: number): void {
     if (!state.playing) { this.lastAudioTime = audioTime; this.wasPlaying = false; return; }
     const factor = state.quantize === "1/32" ? 2 : 1;
     const stepDuration = 60 / state.bpm / 4;
+    if (factor !== this.lastFactor && this.wasPlaying) {
+      // A troca de grade não deve despejar passos acumulados nem repetir o
+      // passo atual. A fase musical continua, mas o cursor é reancorado na
+      // nova resolução.
+      this.lastStep = Math.floor(this.phase * factor);
+      this.lastFactor = factor;
+      this.lastAudioTime = audioTime;
+      return;
+    }
+    this.lastFactor = factor;
     if (!this.wasPlaying) {
       this.lastStep = this.started ? Math.floor(this.phase * factor) : -1;
       this.started = true;

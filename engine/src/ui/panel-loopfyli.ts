@@ -97,6 +97,8 @@ export function buildLoopfyliPanel(deps: LoopfyliPanelDeps): Panel {
     const columns = s.quantize === "1/32" ? 32 : 16;
     for (let i = 0; i < columns; i++) head.appendChild(h("span", "loop-step-number", String(i + 1)));
     grid.appendChild(head);
+    const findTrack = (next: LiveLoopsState, patternId: string, trackId: string): typeof pattern.tracks[number] | undefined =>
+      next.patterns.find((candidate) => candidate.id === patternId)?.tracks.find((candidate) => candidate.id === trackId);
     for (const track of pattern.tracks) {
       const row = h("div", "loop-grid-row");
       row.appendChild(h("span", "loop-track-label", track.name));
@@ -105,7 +107,7 @@ export function buildLoopfyliPanel(deps: LoopfyliPanelDeps): Panel {
       mode.innerHTML = '<option value="drum">DRUM</option><option value="note">MELODIA</option>';
       mode.value = track.mode;
       mode.title = "Tipo de evento desta track";
-      mode.addEventListener("change", () => deps.update((next) => { const t = next.patterns.flatMap((p) => p.tracks).find((x) => x.id === track.id); if (t) t.mode = mode.value as "note" | "drum"; }));
+      mode.addEventListener("change", () => deps.update((next) => { const t = findTrack(next, pattern.id, track.id); if (t) t.mode = mode.value as "note" | "drum"; }));
       row.appendChild(mode);
       for (let step = 0; step < columns; step++) {
         const eventStep = s.quantize === "1/32" ? step * 0.5 : step;
@@ -128,16 +130,16 @@ export function buildLoopfyliPanel(deps: LoopfyliPanelDeps): Panel {
     for (const track of pattern.tracks) {
       const row = h("div", "loop-mixer-row");
       row.appendChild(h("span", "loop-track-name", track.name));
-      const arm = btn(s.recordingTrackId === track.id ? "ARMADA" : "ARM", `loop-arm ${s.recordingTrackId === track.id ? "on" : ""}`, () => deps.update((next) => { next.recordingTrackId = track.id; }));
-      const mute = btn(track.muted ? "MUTED" : "M", `loop-mute ${track.muted ? "on" : ""}`, () => deps.update((next) => { const t = next.patterns.flatMap((p) => p.tracks).find((x) => x.id === track.id); if (t) t.muted = !t.muted; }));
-      const solo = btn(track.solo ? "SOLO" : "S", `loop-solo ${track.solo ? "on" : ""}`, () => deps.update((next) => { const t = next.patterns.flatMap((p) => p.tracks).find((x) => x.id === track.id); if (t) t.solo = !t.solo; }));
-      const volume = h("input", "loop-volume") as HTMLInputElement; volume.type = "range"; volume.min = "0"; volume.max = "1"; volume.step = ".01"; volume.value = String(track.volume); volume.addEventListener("input", () => deps.update((next) => { const t = next.patterns.flatMap((p) => p.tracks).find((x) => x.id === track.id); if (t) t.volume = Number(volume.value); }));
-      const pan = h("input", "loop-pan") as HTMLInputElement; pan.type = "range"; pan.min = "-1"; pan.max = "1"; pan.step = ".01"; pan.value = String(track.pan); pan.title = "PAN L / C / R"; pan.addEventListener("input", () => deps.update((next) => { const t = next.patterns.flatMap((p) => p.tracks).find((x) => x.id === track.id); if (t) t.pan = Number(pan.value); }));
-      const reverb = h("input", "loop-fx-mini") as HTMLInputElement; reverb.type = "range"; reverb.min = "0"; reverb.max = "1"; reverb.step = ".01"; reverb.value = String(track.fx.reverb); reverb.title = "REVERB"; reverb.addEventListener("input", () => deps.update((next) => { const t = next.patterns.flatMap((p) => p.tracks).find((x) => x.id === track.id); if (t) t.fx.reverb = Number(reverb.value); }));
+      const arm = btn(s.recordingPatternId === pattern.id && s.recordingTrackId === track.id ? "ARMADA" : "ARM", `loop-arm ${s.recordingPatternId === pattern.id && s.recordingTrackId === track.id ? "on" : ""}`, () => deps.update((next) => { next.recordingPatternId = pattern.id; next.recordingTrackId = track.id; }));
+      const mute = btn(track.muted ? "MUTED" : "M", `loop-mute ${track.muted ? "on" : ""}`, () => deps.update((next) => { const t = findTrack(next, pattern.id, track.id); if (t) t.muted = !t.muted; }));
+      const solo = btn(track.solo ? "SOLO" : "S", `loop-solo ${track.solo ? "on" : ""}`, () => deps.update((next) => { const t = findTrack(next, pattern.id, track.id); if (t) t.solo = !t.solo; }));
+      const volume = h("input", "loop-volume") as HTMLInputElement; volume.type = "range"; volume.min = "0"; volume.max = "1"; volume.step = ".01"; volume.value = String(track.volume); volume.addEventListener("input", () => deps.update((next) => { const t = findTrack(next, pattern.id, track.id); if (t) t.volume = Number(volume.value); }));
+      const pan = h("input", "loop-pan") as HTMLInputElement; pan.type = "range"; pan.min = "-1"; pan.max = "1"; pan.step = ".01"; pan.value = String(track.pan); pan.title = "PAN L / C / R"; pan.addEventListener("input", () => deps.update((next) => { const t = findTrack(next, pattern.id, track.id); if (t) t.pan = Number(pan.value); }));
+      const reverb = h("input", "loop-fx-mini") as HTMLInputElement; reverb.type = "range"; reverb.min = "0"; reverb.max = "1"; reverb.step = ".01"; reverb.value = String(track.fx.reverb); reverb.title = "REVERB"; reverb.addEventListener("input", () => deps.update((next) => { const t = findTrack(next, pattern.id, track.id); if (t) t.fx.reverb = Number(reverb.value); }));
       const makeFx = (name: "delay" | "chorus" | "comp"): HTMLInputElement => {
         const input = h("input", "loop-fx-mini") as HTMLInputElement;
         input.type = "range"; input.min = "0"; input.max = "1"; input.step = ".01"; input.value = String(track.fx[name]); input.title = name.toUpperCase();
-        input.addEventListener("input", () => deps.update((next) => { const t = next.patterns.flatMap((p) => p.tracks).find((x) => x.id === track.id); if (t) t.fx[name] = Number(input.value); }));
+        input.addEventListener("input", () => deps.update((next) => { const t = findTrack(next, pattern.id, track.id); if (t) t.fx[name] = Number(input.value); }));
         return input;
       };
       row.append(arm, mute, solo, volume, pan, reverb, makeFx("delay"), makeFx("chorus"), makeFx("comp")); mixer.appendChild(row);

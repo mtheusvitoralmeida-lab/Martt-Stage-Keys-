@@ -32,11 +32,18 @@ describe("Loopfyli — Live Loops compartilhado", () => {
     track.pan = -1;
     track.fx = { reverb: 0.7, delay: 0.2, chorus: 0.1, comp: 0.4 };
     track.events.push({ step: 0.5, kind: "note", note: 64, enabled: true, velocity: 0.63, durationSteps: 0.5, gate: 0.8, channel: 2 });
+    source.recordingPatternId = source.patterns[0].id;
+    source.recordingTrackId = track.id;
+    source.recordedEvents.push({ type: "noteon", note: 64, velocity: 0.63, channel: 2, beat: 0.5, durationBeats: 0.125, patternId: source.patterns[0].id, trackId: track.id });
     const restored = importLiveLoops(exportLiveLoops(source));
     expect(restored.patterns[0].tracks[0].events[0].step).toBe(0.5);
     expect(restored.patterns[0].tracks[0].events[0].kind).toBe("note");
     expect(restored.patterns[0].tracks[0].pan).toBe(-1);
     expect(restored.patterns[0].tracks[0].fx.delay).toBeCloseTo(0.2);
+    expect(restored.recordingPatternId).toBe(source.patterns[0].id);
+    expect(restored.recordingTrackId).toBe(track.id);
+    expect(restored.recordedEvents[0].patternId).toBe(source.patterns[0].id);
+    expect(restored.recordedEvents[0].trackId).toBe(track.id);
   });
 
   it("emite a subdivisão intermediária quando a resolução é 1/32", () => {
@@ -150,5 +157,67 @@ describe("Loopfyli — Live Loops compartilhado", () => {
     expect(steps.filter((step) => step === 1)).toHaveLength(0);
     clock.tick(state, 4.21);
     expect(steps.filter((step) => step === 1)).toHaveLength(1);
+  });
+
+  it("reancora a fase ao mudar para 1/32 sem repetir o passo atual", () => {
+    const state = createDefaultLiveLoops();
+    state.playing = true;
+    const steps: number[] = [];
+    const clock = new SharedLoopClock((event) => { if (event.trackId) steps.push(event.step); });
+    clock.tick(state, 0);
+    clock.tick(state, 0.2);
+    const before = steps.length;
+    state.quantize = "1/32";
+    clock.tick(state, 0.201);
+    expect(steps.length).toBe(before);
+    clock.tick(state, 0.25);
+    expect(steps.length).toBeGreaterThanOrEqual(before);
+  });
+
+  it("descarta FX, durações e quantização inválidos sem gerar NaN", () => {
+    const state = sanitizeLiveLoops({
+      quantize: "invalido" as never,
+      patterns: [{
+        id: "p1", name: "P", bars: 1,
+        tracks: [{
+          id: "t1", name: "T", color: "#fff", enabled: true, volume: Number.NaN, pan: Number.NaN,
+          muted: false, solo: false, length: 16, division: "1/16", mode: "note",
+          fx: { reverb: Number.NaN, delay: 8, chorus: -3, comp: Number.POSITIVE_INFINITY },
+          events: [{ step: 0, kind: "note", enabled: true, velocity: Number.NaN, note: 60, durationSteps: Number.NaN, gate: Number.NaN }],
+        }],
+      }],
+    });
+    const track = state.patterns[0].tracks[0];
+    expect(track.volume).toBe(0.8);
+    expect(track.pan).toBe(0);
+    expect(track.fx).toEqual({ reverb: 0, delay: 1, chorus: 0, comp: 0 });
+    expect(Number.isFinite(track.events[0].durationSteps)).toBe(true);
+    expect(Number.isFinite(track.events[0].gate)).toBe(true);
+    expect(state.quantize).toBe("1/16");
+  });
+
+  it("mantém o clock finito sob estresse de transporte e várias tracks", () => {
+    const state = createDefaultLiveLoops();
+    state.playing = true;
+    for (const track of state.patterns[0].tracks) {
+      track.events = Array.from({ length: 16 }, (_, step) => ({
+        step, kind: track.mode, enabled: true, velocity: 0.6, note: 48 + step, durationSteps: 1, gate: 1,
+      }));
+    }
+    const events: Array<{ step: number; trackId?: string }> = [];
+    const clock = new SharedLoopClock((event) => {
+      if (event.type === "step") events.push({ step: event.step, trackId: event.trackId });
+    });
+    let audioTime = 0;
+    for (let i = 0; i < 2400; i++) {
+      if (i % 37 === 0) state.bpm = 60 + (i % 100);
+      if (i % 211 === 0 && i > 0) state.quantize = state.quantize === "1/16" ? "1/32" : "1/16";
+      if (i % 173 === 0 && i > 0) { state.playing = false; clock.tick(state, audioTime); state.playing = true; }
+      audioTime += 0.01;
+      clock.tick(state, audioTime);
+    }
+    expect(events.length).toBeGreaterThan(100);
+    expect(events.every((event) => Number.isFinite(event.step) && event.step >= 0)).toBe(true);
+    expect(events.some((event) => event.trackId === state.patterns[0].tracks[0].id)).toBe(true);
   });
 });

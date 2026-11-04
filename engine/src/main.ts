@@ -94,10 +94,18 @@ const loopNoteTimers = new Set<number>();
 function stopLoopAudio(): void {
   for (const timer of loopNoteTimers) window.clearTimeout(timer);
   loopNoteTimers.clear();
-  for (const runtime of loopTrackAudio.values()) runtime.synth.allNotesOff();
+  for (const runtime of loopTrackAudio.values()) {
+    runtime.synth.dispose();
+    runtime.fx.dispose();
+    try {
+      runtime.input.disconnect();
+      runtime.pan.disconnect();
+    } catch { /* já desconectado */ }
+  }
+  loopTrackAudio.clear();
 }
-function loopAudioFor(track: LoopTrack): LoopTrackAudio {
-  const existing = loopTrackAudio.get(track.id);
+function loopAudioFor(track: LoopTrack, trackKey = track.id): LoopTrackAudio {
+  const existing = loopTrackAudio.get(trackKey);
   if (existing) return existing;
   const input = engine.ctx.createGain();
   const pan = engine.ctx.createStereoPanner();
@@ -107,7 +115,7 @@ function loopAudioFor(track: LoopTrack): LoopTrackAudio {
   fx.output.connect(engine.auxInput);
   const synth = new Wave3Engine(engine.ctx, input, DEFAULT_WAVE3_STATE);
   const runtime = { input, pan, fx, synth };
-  loopTrackAudio.set(track.id, runtime);
+  loopTrackAudio.set(trackKey, runtime);
   applyLoopTrackAudio(track, runtime);
   return runtime;
 }
@@ -144,7 +152,7 @@ const loopClock = new SharedLoopClock((clockEvent) => {
   const activePattern = liveState.patterns.find((p) => p.id === clockEvent.patternId);
   const track = activePattern?.tracks.find((t) => t.id === clockEvent.trackId);
   if (!track) return;
-  const runtime = loopAudioFor(track);
+  const runtime = loopAudioFor(track, `${clockEvent.patternId ?? "pattern"}:${track.id}`);
   applyLoopTrackAudio(track, runtime);
   if (event.kind === "drum" && event.drum) {
     const slot = station.state.drums.pads.find((candidate) => candidate.role === event.drum);
@@ -176,10 +184,11 @@ let midiStatus: { available: boolean; error: string | null; sysex: boolean } = {
   sysex: false,
 };
 let loopRecordOrigin = 0;
-const loopRecordedActive = new Map<string, Array<{ index: number; eventIndex: number; started: number; trackId: string }>>();
+const loopRecordedActive = new Map<string, Array<{ index: number; eventIndex: number; started: number; patternId: string; trackId: string }>>();
 
-function recordingTrack(state: AppState, trackId: string | null): { patternId: string; track: LoopTrack } | null {
-  for (const pattern of state.liveLoops.patterns) {
+function recordingTrack(state: AppState, patternId: string | null, trackId: string | null): { patternId: string; track: LoopTrack } | null {
+  const patterns = patternId ? state.liveLoops.patterns.filter((pattern) => pattern.id === patternId) : state.liveLoops.patterns;
+  for (const pattern of patterns) {
     const track = pattern.tracks.find((candidate) => candidate.id === trackId);
     if (track) return { patternId: pattern.id, track };
   }
@@ -196,14 +205,16 @@ function recordLoopMidi(ev: MidiEvent): void {
   if (!state.liveLoops.recording || (ev.type !== "noteon" && ev.type !== "noteoff")) return;
   if (!loopRecordOrigin) loopRecordOrigin = ev.timestamp || performance.now();
   const beat = Math.max(0, ((ev.timestamp || performance.now()) - loopRecordOrigin) / 60000 * state.liveLoops.bpm);
+  const patternId = state.liveLoops.recordingPatternId ?? state.liveLoops.patterns[0]?.id;
   const trackId = state.liveLoops.recordingTrackId ?? state.liveLoops.patterns[0]?.tracks[0]?.id;
-  if (!trackId) return;
-  const target = recordingTrack(state, trackId);
+  if (!patternId || !trackId) return;
+  const target = recordingTrack(state, patternId, trackId);
   if (!target || target.track.mode !== "note") return;
   const key = `${ev.channel}:${ev.data1}`;
   if (ev.type === "noteon") {
     store.update((draft) => {
-      draft.liveLoops.recordedEvents.push({ type: "noteon", note: ev.data1, velocity: ev.data2 / 127, channel: ev.channel, beat });
+      draft.liveLoops.recordedEvents.push({ type: "noteon", note: ev.data1, velocity: ev.data2 / 127, channel: ev.channel, beat, patternId: target.patternId, trackId });
+      draft.liveLoops.recordingPatternId = target.patternId;
       draft.liveLoops.recordingTrackId = trackId;
       const pattern = draft.liveLoops.patterns.find((candidate) => candidate.id === target.patternId);
       const track = pattern?.tracks.find((candidate) => candidate.id === trackId);
@@ -221,7 +232,7 @@ function recordLoopMidi(ev: MidiEvent): void {
         };
         track.events.push(event);
         const active = loopRecordedActive.get(key) ?? [];
-        active.push({ index: draft.liveLoops.recordedEvents.length - 1, eventIndex: track.events.length - 1, started: beat, trackId });
+        active.push({ index: draft.liveLoops.recordedEvents.length - 1, eventIndex: track.events.length - 1, started: beat, patternId: target.patternId, trackId });
         loopRecordedActive.set(key, active);
       }
     });
@@ -233,7 +244,7 @@ function recordLoopMidi(ev: MidiEvent): void {
   store.update((draft) => {
     const item = draft.liveLoops.recordedEvents[active.index];
     if (item) item.durationBeats = Math.max(0.03125, beat - active.started);
-    const pattern = draft.liveLoops.patterns.find((candidate) => candidate.tracks.some((track) => track.id === active.trackId));
+    const pattern = draft.liveLoops.patterns.find((candidate) => candidate.id === active.patternId);
     const track = pattern?.tracks.find((candidate) => candidate.id === active.trackId);
     const event = track?.events[active.eventIndex];
     if (event && track) {
@@ -356,6 +367,14 @@ function syncWave3FromPreset(preset: PresetData): void {
 }
 function syncLiveLoopsFromPreset(preset: PresetData): void {
   store.update((draft) => { draft.liveLoops = sanitizeLiveLoops(preset.liveLoops); });
+}
+
+function activatePresetLiveLoops(preset: PresetData): void {
+  // A troca de preset não pode deixar timers, vozes ou FX da sessão anterior
+  // vivos enquanto o novo estado já aparece na interface.
+  stopLoopAudio();
+  loopClock.reset();
+  syncLiveLoopsFromPreset(preset);
 }
 
 function persistCurrent(): void {
@@ -495,6 +514,10 @@ function pushLog(ev: MidiEvent, device: string): void {
 }
 
 function handleMidiEvent(ev: MidiEvent, device: string): void {
+  // No protocolo MIDI, Note On com velocity 0 é semanticamente Note Off.
+  // Normalizar antes do Station Pads, da gravação e do mixer evita notas
+  // presas quando um controlador usa essa forma compacta de Note Off.
+  if (ev.type === "noteon" && ev.data2 === 0) ev = { ...ev, type: "noteoff" };
   recordLoopMidi(ev);
   // Station Pads: notas aprendidas, oitava MIDI dos 12 blocos e GM canal 10.
   // Vem antes do filtro de canal para a bateria eletrônica (canal 10) funcionar.
@@ -852,7 +875,7 @@ function loadPreset(id: string): void {
   const loaded = JSON.parse(JSON.stringify(preset)) as PresetData;
   const firstTone = loaded.parts.find((part) => part.instrumentId);
   store.replacePreset(loaded);
-  syncLiveLoopsFromPreset(loaded);
+  activatePresetLiveLoops(loaded);
   if (firstTone) store.patchUi({ activePart: firstTone.id });
   syncWave3FromPreset(loaded);
   store.patchUi({ status: `PRESET ${preset.name.toUpperCase()}` });
@@ -935,6 +958,7 @@ function savePreset(): void {
   if (ok) {
     lastSavedPresetId = p.id;
     store.replacePreset(p);
+    activatePresetLiveLoops(p);
     if (saveShortcutButton) saveShortcutButton.textContent = "SALVO ✓";
     if (restoreShortcutButton) restoreShortcutButton.disabled = false;
     void applyPresetToEngine(p, true);
@@ -973,6 +997,7 @@ function savePresetAs(): void {
   copy.createdAt = Date.now();
   copy.updatedAt = Date.now();
   store.replacePreset(copy);
+  activatePresetLiveLoops(copy);
   saveUserPreset(copy);
   toast(`SALVO COMO ${copy.name}`);
 }
@@ -989,6 +1014,7 @@ function duplicatePreset(id: string): void {
   copy.updatedAt = Date.now();
   saveUserPreset(copy);
   store.replacePreset(copy);
+  activatePresetLiveLoops(copy);
   // o preset duplicado passa a ser o ativo: motor e UI precisam ficar iguais
   void applyPresetToEngine(copy, true).then(() => schedulePersist());
   toast(`DUPLICADO: ${copy.name}`);
@@ -1031,6 +1057,7 @@ async function importPresetFile(): Promise<void> {
     const preset = importPreset(text);
     saveUserPreset(preset);
     store.replacePreset(preset);
+    activatePresetLiveLoops(preset);
     await applyPresetToEngine(preset, true);
     toast(`IMPORTADO: ${preset.name}`);
   } catch (err) {
@@ -1427,7 +1454,13 @@ const loopfyliPanel = buildLoopfyliPanel({
     if (!wasRecording && nowRecording) {
       loopRecordOrigin = performance.now();
       loopRecordedActive.clear();
-      store.update((draft) => { draft.liveLoops.recordedEvents = []; });
+      store.update((draft) => {
+        draft.liveLoops.recordedEvents = [];
+        const pattern = draft.liveLoops.patterns.find((candidate) => candidate.id === draft.liveLoops.recordingPatternId)
+          ?? draft.liveLoops.patterns[0];
+        draft.liveLoops.recordingPatternId = pattern?.id ?? null;
+        draft.liveLoops.recordingTrackId = pattern?.tracks.find((track) => track.mode === "note")?.id ?? pattern?.tracks[0]?.id ?? null;
+      });
     }
     if (wasRecording && !nowRecording) loopRecordedActive.clear();
     schedulePersist();
