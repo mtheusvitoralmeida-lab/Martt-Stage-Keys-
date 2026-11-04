@@ -231,22 +231,33 @@ export class SharedLoopClock {
   private sceneQueued = false;
   private lastAudioTime: number | null = null;
   private wasPlaying = false;
+  private phase = 0;
+  private started = false;
   constructor(private readonly emit: (event: LoopClockEvent) => void) {}
 
-  reset(): void { this.lastStep = -1; this.sceneQueued = false; this.lastAudioTime = null; this.wasPlaying = false; }
+  reset(): void { this.lastStep = -1; this.sceneQueued = false; this.lastAudioTime = null; this.wasPlaying = false; this.phase = 0; this.started = false; }
 
   tick(state: LiveLoopsState, audioTime: number): void {
     if (!state.playing) { this.lastAudioTime = audioTime; this.wasPlaying = false; return; }
-    const stepsPerBeat = state.quantize === "1/32" ? 8 : 4;
-    const stepDuration = 60 / state.bpm / stepsPerBeat;
-    const absoluteStep = Math.floor(audioTime / stepDuration);
-    // A pausa deixa o AudioContext avançar. Ao retornar, reancora no passo
-    // atual para não despejar todos os passos perdidos em uma única chamada.
-    if (!this.wasPlaying || (this.lastAudioTime !== null && audioTime - this.lastAudioTime > 0.75)) {
-      this.lastStep = absoluteStep - 1;
-      this.sceneQueued = false;
+    const factor = state.quantize === "1/32" ? 2 : 1;
+    const stepDuration = 60 / state.bpm / 4;
+    if (!this.wasPlaying) {
+      this.lastStep = this.started ? Math.floor(this.phase * factor) : -1;
+      this.started = true;
+      this.wasPlaying = true;
+      this.lastAudioTime = audioTime;
+    } else if (this.lastAudioTime !== null) {
+      const elapsed = audioTime - this.lastAudioTime;
+      if (elapsed > 0.75) {
+        this.lastStep = Math.floor(this.phase * factor);
+        this.lastAudioTime = audioTime;
+        this.sceneQueued = false;
+      } else if (elapsed >= 0) {
+        this.phase += elapsed / stepDuration;
+        this.lastAudioTime = audioTime;
+      }
     }
-    this.wasPlaying = true;
+    const absoluteStep = Math.floor(this.phase * factor);
     if (absoluteStep <= this.lastStep) return;
     this.lastAudioTime = audioTime;
     const scene = state.scenes.find((candidate) => candidate.id === state.activeSceneId);
@@ -254,12 +265,12 @@ export class SharedLoopClock {
     const activeTracks = state.patterns.filter((pattern) => activePatternIds.has(pattern.id)).flatMap((pattern) => pattern.tracks);
     const hasSolo = activeTracks.some((track) => track.solo);
     for (let step = this.lastStep + 1; step <= absoluteStep; step++) {
-      const musicalStep = state.quantize === "1/32" ? step / 2 : step;
+      const musicalStep = step / factor;
       this.emit({ type: "step", step: musicalStep, at: step * stepDuration });
       for (const patternId of scene?.patternIds ?? []) {
         const pattern = state.patterns.find((candidate) => candidate.id === patternId);
         for (const track of pattern?.tracks ?? []) {
-          const loopLength = track.length * (track.division === "1/32" ? 2 : 1);
+          const loopLength = track.length * factor;
           const eventStep = musicalStep % loopLength;
           const event = track.events.find((candidate) => candidate.enabled && Math.abs(candidate.step - eventStep) < 0.001);
           if (event && track.enabled && !track.muted && (!hasSolo || track.solo)) {
@@ -270,9 +281,9 @@ export class SharedLoopClock {
     }
     this.lastStep = absoluteStep;
     if (!state.queuedSceneId) this.sceneQueued = false;
-    if (state.queuedSceneId && !this.sceneQueued && absoluteStep % (state.quantize === "1/32" ? 32 : 16) === 0) {
+    if (state.queuedSceneId && !this.sceneQueued && absoluteStep % (16 * factor) === 0) {
       this.sceneQueued = true;
-      this.emit({ type: "scene", step: state.quantize === "1/32" ? absoluteStep / 2 : absoluteStep, at: absoluteStep * stepDuration });
+      this.emit({ type: "scene", step: absoluteStep / factor, at: audioTime });
     }
   }
 }

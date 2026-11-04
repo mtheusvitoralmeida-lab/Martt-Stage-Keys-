@@ -35,7 +35,7 @@ import {
   restorePresetsMirror,
   saveUserPreset,
 } from "./state/presets";
-import { Store, type TabId } from "./state/store";
+import { Store, type AppState, type TabId } from "./state/store";
 import {
   describeTarget,
   midiToName,
@@ -68,7 +68,7 @@ import {
 import { buildStagePadsPanel, createStationLogo, type StagePadsPanelDeps } from "./ui/panel-stage-pads";
 import { buildWave3Panel, type Wave3PanelDeps } from "./ui/panel-wave3";
 import { buildLoopfyliPanel } from "./ui/panel-loopfyli";
-import { SharedLoopClock, sanitizeLiveLoops, type LoopTrack } from "./loops/loopfyli";
+import { SharedLoopClock, quantizeBeat, sanitizeLiveLoops, type LoopEvent, type LoopTrack } from "./loops/loopfyli";
 const GENERALUSER_SF2_FILE = "GeneralUser-GS.sf2";
 
 const bridge = new HostBridge();
@@ -89,6 +89,13 @@ interface LoopTrackAudio {
   synth: Wave3Engine;
 }
 const loopTrackAudio = new Map<string, LoopTrackAudio>();
+const loopNoteTimers = new Set<number>();
+
+function stopLoopAudio(): void {
+  for (const timer of loopNoteTimers) window.clearTimeout(timer);
+  loopNoteTimers.clear();
+  for (const runtime of loopTrackAudio.values()) runtime.synth.allNotesOff();
+}
 function loopAudioFor(track: LoopTrack): LoopTrackAudio {
   const existing = loopTrackAudio.get(track.id);
   if (existing) return existing;
@@ -150,7 +157,12 @@ const loopClock = new SharedLoopClock((clockEvent) => {
     runtime.synth.applyState({ ...sourceState, enabled: true });
     runtime.synth.noteOn(event.note, Math.round(event.velocity * 127));
     const gate = Math.max(0.05, Math.min(1, event.gate ?? 1));
-    window.setTimeout(() => runtime.synth.noteOff(event.note!), Math.max(20, Math.round((event.durationSteps ?? 1) * gate * 60_000 / store.get().liveLoops.bpm / 4)));
+    const divisionFactor = liveState.quantize === "1/32" ? 2 : 1;
+    const timer = window.setTimeout(() => {
+      loopNoteTimers.delete(timer);
+      runtime.synth.noteOff(event.note!);
+    }, Math.max(20, Math.round((event.durationSteps ?? 1) * gate * 60_000 / store.get().liveLoops.bpm / 4 / divisionFactor)));
+    loopNoteTimers.add(timer);
   }
 });
 stagePads.onTick(() => loopClock.tick(store.get().liveLoops, engine.ctx.currentTime));
@@ -164,7 +176,20 @@ let midiStatus: { available: boolean; error: string | null; sysex: boolean } = {
   sysex: false,
 };
 let loopRecordOrigin = 0;
-const loopRecordedActive = new Map<string, { index: number; started: number }>();
+const loopRecordedActive = new Map<string, Array<{ index: number; eventIndex: number; started: number; trackId: string }>>();
+
+function recordingTrack(state: AppState, trackId: string | null): { patternId: string; track: LoopTrack } | null {
+  for (const pattern of state.liveLoops.patterns) {
+    const track = pattern.tracks.find((candidate) => candidate.id === trackId);
+    if (track) return { patternId: pattern.id, track };
+  }
+  return null;
+}
+
+function recordedStep(beat: number, division: LoopTrack["division"]): number {
+  const quantizedBeat = quantizeBeat(beat, division);
+  return quantizedBeat * (division === "1/32" ? 8 : 4);
+}
 
 function recordLoopMidi(ev: MidiEvent): void {
   const state = store.get();
@@ -173,21 +198,52 @@ function recordLoopMidi(ev: MidiEvent): void {
   const beat = Math.max(0, ((ev.timestamp || performance.now()) - loopRecordOrigin) / 60000 * state.liveLoops.bpm);
   const trackId = state.liveLoops.recordingTrackId ?? state.liveLoops.patterns[0]?.tracks[0]?.id;
   if (!trackId) return;
+  const target = recordingTrack(state, trackId);
+  if (!target || target.track.mode !== "note") return;
+  const key = `${ev.channel}:${ev.data1}`;
   if (ev.type === "noteon") {
     store.update((draft) => {
       draft.liveLoops.recordedEvents.push({ type: "noteon", note: ev.data1, velocity: ev.data2 / 127, channel: ev.channel, beat });
       draft.liveLoops.recordingTrackId = trackId;
+      const pattern = draft.liveLoops.patterns.find((candidate) => candidate.id === target.patternId);
+      const track = pattern?.tracks.find((candidate) => candidate.id === trackId);
+      if (track) {
+        const event: LoopEvent = {
+          step: recordedStep(beat, draft.liveLoops.quantize),
+          kind: "note",
+          enabled: true,
+          velocity: Math.max(0, Math.min(1, ev.data2 / 127)),
+          note: ev.data1,
+          durationSteps: 1,
+          gate: 1,
+          channel: ev.channel,
+          part: draft.ui.activePart,
+        };
+        track.events.push(event);
+        const active = loopRecordedActive.get(key) ?? [];
+        active.push({ index: draft.liveLoops.recordedEvents.length - 1, eventIndex: track.events.length - 1, started: beat, trackId });
+        loopRecordedActive.set(key, active);
+      }
     });
-    loopRecordedActive.set(`${ev.channel}:${ev.data1}`, { index: store.get().liveLoops.recordedEvents.length - 1, started: beat });
     return;
   }
-  const active = loopRecordedActive.get(`${ev.channel}:${ev.data1}`);
+  const activeList = loopRecordedActive.get(key);
+  const active = activeList?.pop();
   if (!active) return;
   store.update((draft) => {
     const item = draft.liveLoops.recordedEvents[active.index];
     if (item) item.durationBeats = Math.max(0.03125, beat - active.started);
+    const pattern = draft.liveLoops.patterns.find((candidate) => candidate.tracks.some((track) => track.id === active.trackId));
+    const track = pattern?.tracks.find((candidate) => candidate.id === active.trackId);
+    const event = track?.events[active.eventIndex];
+    if (event && track) {
+      const duration = Math.max(0.03125, beat - active.started);
+      event.durationSteps = Math.max(0.5, duration * (draft.liveLoops.quantize === "1/32" ? 8 : 4));
+      event.gate = 1;
+    }
   });
-  loopRecordedActive.delete(`${ev.channel}:${ev.data1}`);
+  if (activeList?.length) loopRecordedActive.set(key, activeList);
+  else loopRecordedActive.delete(key);
 }
 
 let sustainOn = false;
@@ -1378,7 +1434,10 @@ const loopfyliPanel = buildLoopfyliPanel({
   },
   transport: (action) => {
     store.update((draft) => { draft.liveLoops.playing = action === "start"; if (action === "stop") draft.liveLoops.queuedSceneId = null; });
-    if (action === "stop") loopClock.reset();
+    if (action === "stop") {
+      stopLoopAudio();
+      loopClock.reset();
+    }
     station.transport(action);
     schedulePersist();
   },
@@ -2376,6 +2435,10 @@ const runSelfTest = createSelfTest({
   library,
   bridge,
   selfTest: (): Promise<SelfTestReport> => runSelfTest(),
+  injectMidi: (bytes: number[]) => {
+    const decoded = decodeMidiMessage(bytes, performance.now());
+    if (decoded) handleMidiEvent(decoded, "selftest");
+  },
   androidDiagnostics: () =>
     collectAndroidDiagnostics({
       engine,

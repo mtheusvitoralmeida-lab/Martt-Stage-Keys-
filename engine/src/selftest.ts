@@ -235,7 +235,7 @@ export function createSelfTest(deps: SelfTestDeps) {
     await check("layout.tabs-e-teclado", () => {
       const tabs = [...document.querySelectorAll(".tab")].map((el) => el.textContent ?? "");
       expect(
-        tabs.length === 6 && tabs.join(",") === "WAVE-3,MIXER,SOUND,PRESET,MIDI,ZONES",
+        tabs.length === 7 && tabs.join(",") === "WAVE-3,LOOPFYLI,MIXER,SOUND,PRESET,MIDI,ZONES",
         `abas atuais: ${tabs.join(",")}`,
       );
       const whites = document.querySelectorAll(".key.white").length;

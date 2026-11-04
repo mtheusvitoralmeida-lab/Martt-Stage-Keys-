@@ -120,4 +120,35 @@ describe("Loopfyli — Live Loops compartilhado", () => {
     clock.tick(state, 4.01);
     expect(events.length).toBe(1);
   });
+
+  it("mantém a fase musical ao mudar BPM durante a reprodução", () => {
+    const state = createDefaultLiveLoops();
+    state.playing = true;
+    state.patterns[0].tracks[0].events.push({ step: 1, kind: "drum", enabled: true, velocity: 1, drum: "kick" });
+    const steps: number[] = [];
+    const clock = new SharedLoopClock((event) => { if (event.trackId) steps.push(event.step); });
+    clock.tick(state, 0);
+    state.bpm = 120;
+    clock.tick(state, 0.13);
+    state.bpm = 60;
+    clock.tick(state, 0.20);
+    expect(steps.filter((step) => step === 1)).toHaveLength(1);
+    expect(steps.some((step) => step < 0)).toBe(false);
+  });
+
+  it("retoma depois de uma pausa sem despejar passos acumulados", () => {
+    const state = createDefaultLiveLoops();
+    state.playing = true;
+    state.patterns[0].tracks[0].events.push({ step: 1, kind: "drum", enabled: true, velocity: 1, drum: "kick" });
+    const steps: number[] = [];
+    const clock = new SharedLoopClock((event) => { if (event.trackId) steps.push(event.step); });
+    clock.tick(state, 0);
+    state.playing = false;
+    clock.tick(state, 4);
+    state.playing = true;
+    clock.tick(state, 4.01);
+    expect(steps.filter((step) => step === 1)).toHaveLength(0);
+    clock.tick(state, 4.21);
+    expect(steps.filter((step) => step === 1)).toHaveLength(1);
+  });
 });
