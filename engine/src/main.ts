@@ -66,7 +66,8 @@ import {
 } from "./ui/panels-lib";
 import { buildStagePadsPanel, createStationLogo, type StagePadsPanelDeps } from "./ui/panel-stage-pads";
 import { buildWave3Panel, type Wave3PanelDeps } from "./ui/panel-wave3";
-
+import { buildLoopfyliPanel } from "./ui/panel-loopfyli";
+import { SharedLoopClock, sanitizeLiveLoops } from "./loops/loopfyli";
 const GENERALUSER_SF2_FILE = "GeneralUser-GS.sf2";
 
 const bridge = new HostBridge();
@@ -91,7 +92,26 @@ const station = new StationController({
   beginCcLearn: (target) => beginStationCcLearn(target),
 });
 station.loadPersisted();
-
+const loopClock = new SharedLoopClock((clockEvent) => {
+  if (clockEvent.type === "scene") {
+    const queued = store.get().liveLoops.queuedSceneId;
+    if (queued) store.update((draft) => { draft.liveLoops.activeSceneId = queued; draft.liveLoops.queuedSceneId = null; });
+    return;
+  }
+  const event = clockEvent.event;
+  if (!event || !event.enabled) return;
+  if (event.kind === "drum" && event.drum) {
+    const slot = station.state.drums.pads.find((candidate) => candidate.role === event.drum);
+    if (slot) stagePads.triggerPad(slot, event.velocity, engine.ctx.currentTime);
+    return;
+  }
+  if (event.kind === "note" && event.note !== undefined) {
+    const synth = wave3For(event.part ?? store.get().ui.activePart);
+    synth.noteOn(event.note, Math.round(event.velocity * 127));
+    window.setTimeout(() => synth.noteOff(event.note!), Math.max(40, Math.round((event.durationSteps ?? 1) * 60_000 / store.get().liveLoops.bpm / 4)));
+  }
+});
+stagePads.onTick(() => loopClock.tick(store.get().liveLoops, engine.ctx.currentTime));
 const midiLog: MidiMonitorEntry[] = [];
 const activeNotes = new Set<number>();
 let midiLogId = 1;
@@ -195,6 +215,7 @@ function currentPreset(): PresetData {
     ...state.preset,
     master: { volumeDb: state.master.volumeDb, fxDb: state.master.fxDb },
     wave3ByPart: structuredClone(state.wave3ByPart),
+    liveLoops: structuredClone(state.liveLoops),
   };
 }
 
@@ -207,6 +228,9 @@ function syncWave3FromPreset(preset: PresetData): void {
     draft.wave3 = structuredClone(saved);
   });
   for (const part of PART_IDS) wave3For(part).applyState(map[part] ?? (part === active ? saved : DEFAULT_WAVE3_STATE));
+}
+function syncLiveLoopsFromPreset(preset: PresetData): void {
+  store.update((draft) => { draft.liveLoops = sanitizeLiveLoops(preset.liveLoops); });
 }
 
 function persistCurrent(): void {
@@ -702,6 +726,7 @@ function loadPreset(id: string): void {
   const loaded = JSON.parse(JSON.stringify(preset)) as PresetData;
   const firstTone = loaded.parts.find((part) => part.instrumentId);
   store.replacePreset(loaded);
+  syncLiveLoopsFromPreset(loaded);
   if (firstTone) store.patchUi({ activePart: firstTone.id });
   syncWave3FromPreset(loaded);
   store.patchUi({ status: `PRESET ${preset.name.toUpperCase()}` });
@@ -1267,6 +1292,21 @@ const stagePadsPanelDeps: StagePadsPanelDeps = {
   exitToKeys: () => store.patchUi({ tab: "KEYS" }),
   openDesign: () => window.dispatchEvent(new CustomEvent("martt:module-design", { detail: "STATION" })),
 };
+const loopfyliPanel = buildLoopfyliPanel({
+  getState: () => store.get().liveLoops,
+  update: (mutate) => { store.update((draft) => mutate(draft.liveLoops)); schedulePersist(); },
+  transport: (action) => {
+    store.update((draft) => { draft.liveLoops.playing = action === "start"; if (action === "stop") draft.liveLoops.queuedSceneId = null; });
+    if (action === "stop") loopClock.reset();
+    station.transport(action);
+    schedulePersist();
+  },
+  setBpm: (bpm) => { station.setBpm(bpm); store.update((draft) => { draft.liveLoops.bpm = station.state.clock.bpm; }); schedulePersist(); },
+  tapTempo: () => { station.tapTempo(); store.update((draft) => { draft.liveLoops.bpm = station.state.clock.bpm; }); schedulePersist(); },
+  toggleMetronome: () => station.toggleMetronome(),
+  queueScene: (id) => store.update((draft) => { draft.liveLoops.queuedSceneId = id; }),
+  setTab: (tab) => store.patchUi({ tab }),
+});
 const wave3PanelDeps: Wave3PanelDeps = {
   wave: { applyState: (next: Wave3State) => wave3For().applyState(next) } as Wave3Engine,
   getState: () => store.get().wave3,
@@ -1366,6 +1406,7 @@ const libDeps: LibPanelDeps = {
 
 const TAB_LABELS: { id: TabId; label: string }[] = [
   { id: "WAVE3", label: "WAVE-3" },
+  { id: "LOOPFYLI", label: "LOOPFYLI" },
   { id: "MIXER", label: "MIXER" },
   { id: "SOUND", label: "SOUND" },
   { id: "PRESET", label: "PRESET" },
@@ -1387,9 +1428,9 @@ const SCENE_THEME_LABELS: Record<SceneTheme, string> = {
 };
 type LayoutPreset = "LIVE" | "FX" | "STUDIO";
 const LAYOUT_PRESETS: Record<LayoutPreset, TabId[]> = {
-  LIVE: ["KEYS", "WAVE3", "PADS", "MIXER", "FX", "SOUND", "PRESET", "MIDI", "ZONES"],
-  FX: ["WAVE3", "PADS", "FX", "SOUND", "PRESET", "MIXER", "KEYS", "MIDI", "ZONES"],
-  STUDIO: ["WAVE3", "PADS", "SOUND", "FX", "KEYS", "MIXER", "PRESET", "MIDI", "ZONES"],
+  LIVE: ["KEYS", "WAVE3", "LOOPFYLI", "PADS", "MIXER", "FX", "SOUND", "PRESET", "MIDI", "ZONES"],
+  FX: ["WAVE3", "LOOPFYLI", "PADS", "FX", "SOUND", "PRESET", "MIXER", "KEYS", "MIDI", "ZONES"],
+  STUDIO: ["WAVE3", "LOOPFYLI", "PADS", "SOUND", "FX", "KEYS", "MIXER", "PRESET", "MIDI", "ZONES"],
 };
 let layoutPreset: LayoutPreset = "LIVE";
 try {
@@ -1539,6 +1580,7 @@ const panels: Record<TabId, Panel> = {
   KEYS: buildKeysPanel(panelDeps),
   PADS: buildStagePadsPanel(stagePadsPanelDeps),
   WAVE3: buildWave3Panel(wave3PanelDeps),
+  LOOPFYLI: loopfyliPanel,
   MIXER: buildMixerPanel(panelDeps),
   FX: buildFxPanel(panelDeps),
   SOUND: buildSoundPanel(libDeps),

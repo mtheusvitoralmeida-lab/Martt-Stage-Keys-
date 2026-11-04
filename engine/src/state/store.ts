@@ -23,7 +23,7 @@ import { defaultStationState, migrateStationState } from "../station/logic";
 import { DEFAULT_WAVE3_STATE, type Wave3State } from "../audio/wave3";
 import { createDefaultLiveLoops, sanitizeLiveLoops, type LiveLoopsState } from "../loops/loopfyli";
 
-export type TabId = "KEYS" | "MIXER" | "FX" | "SOUND" | "PRESET" | "MIDI" | "ZONES" | "PADS" | "WAVE3";
+export type TabId = "KEYS" | "MIXER" | "FX" | "SOUND" | "PRESET" | "MIDI" | "ZONES" | "PADS" | "WAVE3" | "LOOPFYLI";
 
 export interface NoteDetectUi {
   running: boolean;
