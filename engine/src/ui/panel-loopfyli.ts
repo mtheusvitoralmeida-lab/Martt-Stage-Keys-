@@ -128,6 +128,7 @@ export function buildLoopfyliPanel(deps: LoopfyliPanelDeps): Panel {
     for (const track of pattern.tracks) {
       const row = h("div", "loop-mixer-row");
       row.appendChild(h("span", "loop-track-name", track.name));
+      const arm = btn(s.recordingTrackId === track.id ? "ARMADA" : "ARM", `loop-arm ${s.recordingTrackId === track.id ? "on" : ""}`, () => deps.update((next) => { next.recordingTrackId = track.id; }));
       const mute = btn(track.muted ? "MUTED" : "M", `loop-mute ${track.muted ? "on" : ""}`, () => deps.update((next) => { const t = next.patterns.flatMap((p) => p.tracks).find((x) => x.id === track.id); if (t) t.muted = !t.muted; }));
       const solo = btn(track.solo ? "SOLO" : "S", `loop-solo ${track.solo ? "on" : ""}`, () => deps.update((next) => { const t = next.patterns.flatMap((p) => p.tracks).find((x) => x.id === track.id); if (t) t.solo = !t.solo; }));
       const volume = h("input", "loop-volume") as HTMLInputElement; volume.type = "range"; volume.min = "0"; volume.max = "1"; volume.step = ".01"; volume.value = String(track.volume); volume.addEventListener("input", () => deps.update((next) => { const t = next.patterns.flatMap((p) => p.tracks).find((x) => x.id === track.id); if (t) t.volume = Number(volume.value); }));
@@ -139,7 +140,7 @@ export function buildLoopfyliPanel(deps: LoopfyliPanelDeps): Panel {
         input.addEventListener("input", () => deps.update((next) => { const t = next.patterns.flatMap((p) => p.tracks).find((x) => x.id === track.id); if (t) t.fx[name] = Number(input.value); }));
         return input;
       };
-      row.append(mute, solo, volume, pan, reverb, makeFx("delay"), makeFx("chorus"), makeFx("comp")); mixer.appendChild(row);
+      row.append(arm, mute, solo, volume, pan, reverb, makeFx("delay"), makeFx("chorus"), makeFx("comp")); mixer.appendChild(row);
     }
   }
 
