@@ -77,6 +77,13 @@ describe("Presets — exportar e importar", () => {
     preset.midi.mappings = [
       { id: "m1", target: "part.PIANO.volume", cc: 7, channel: "any", min: 0, max: 1 },
     ];
+    preset.liveLoops!.patterns[0].tracks[0].events.push({
+      step: 0,
+      kind: "note",
+      enabled: true,
+      velocity: 0.9,
+      note: 60,
+    });
 
     const text = exportPreset(preset);
     const restored = importPreset(text);
@@ -89,6 +96,7 @@ describe("Presets — exportar e importar", () => {
     expect(restored.glide).toEqual({ on: true, time: 0.2 });
     expect(restored.eq.low).toBe(3);
     expect(restored.midi.mappings).toHaveLength(1);
+    expect(restored.liveLoops?.patterns[0].tracks[0].events[0].note).toBe(60);
     // o import sempre gera um novo id para não sobrescrever o original
     expect(restored.id).not.toBe(preset.id);
   });

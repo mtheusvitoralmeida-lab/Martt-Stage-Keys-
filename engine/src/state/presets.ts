@@ -31,6 +31,7 @@ import {
   type PresetData,
   type ReverbState,
 } from "../types";
+import { sanitizeLiveLoops } from "../loops/loopfyli";
 
 /**
  * Formato aceito na importação: tudo é opcional porque o arquivo vem de fora.
@@ -212,6 +213,7 @@ export function normalizePreset(input: PresetInput): PresetData {
           m.cc <= 127,
       ),
     },
+    liveLoops: sanitizeLiveLoops(input.liveLoops),
     favorite: Boolean(input.favorite),
     master: {
       volumeDb: Number.isFinite(input.master?.volumeDb) ? Number(input.master?.volumeDb) : -8,

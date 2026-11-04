@@ -4,6 +4,7 @@
  */
 
 import type { Wave3State } from "./audio/wave3";
+import type { LiveLoopsState } from "./loops/loopfyli";
 
 export const PART_IDS = [
   "PIANO",
@@ -272,6 +273,8 @@ export interface PresetData {
   master?: MasterState;
   /** parâmetros Wave-3 isolados por parte e salvos no próprio preset */
   wave3ByPart?: Partial<Record<PartId, Wave3State>>;
+  /** patterns/scenes do Live Loops salvos com a performance */
+  liveLoops?: LiveLoopsState;
 }
 
 export interface MasterState {

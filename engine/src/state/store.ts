@@ -21,6 +21,7 @@ import {
 } from "../types";
 import { defaultStationState, migrateStationState } from "../station/logic";
 import { DEFAULT_WAVE3_STATE, type Wave3State } from "../audio/wave3";
+import { createDefaultLiveLoops, sanitizeLiveLoops, type LiveLoopsState } from "../loops/loopfyli";
 
 export type TabId = "KEYS" | "MIXER" | "FX" | "SOUND" | "PRESET" | "MIDI" | "ZONES" | "PADS" | "WAVE3";
 
@@ -68,6 +69,8 @@ export interface AppState {
   wave3: Wave3State;
   /** Estado Wave-3 isolado por parte; wave3 mantém compatibilidade com estados antigos. */
   wave3ByPart: Partial<Record<PartId, Wave3State>>;
+  /** Patterns e scenes do Live Loops, compartilhados com o relógio musical. */
+  liveLoops: LiveLoopsState;
   ui: UiState;
 }
 
@@ -179,6 +182,7 @@ export function createPreset(name = "Init", id = `p${Date.now().toString(36)}`):
     creative: { ...DEFAULT_CREATIVE },
     glide: { ...DEFAULT_GLIDE },
     midi: { ...DEFAULT_MIDI, mappings: [] },
+    liveLoops: createDefaultLiveLoops(),
   };
 }
 
@@ -197,6 +201,7 @@ export function createInitialState(): AppState {
     pads: defaultStationState(),
     wave3: structuredClone(DEFAULT_WAVE3_STATE),
     wave3ByPart: { PIANO: structuredClone(DEFAULT_WAVE3_STATE) },
+    liveLoops: createDefaultLiveLoops(),
     ui: {
       tab: "KEYS",
       keyboardBase: 48,
@@ -229,6 +234,7 @@ export class Store {
       pads: initial?.pads ? migrateStationState(initial.pads) : base.pads,
       wave3: initial?.wave3 ? structuredClone(initial.wave3) : structuredClone(base.wave3),
       wave3ByPart: initial?.wave3ByPart ? structuredClone(initial.wave3ByPart) : structuredClone(base.wave3ByPart),
+      liveLoops: sanitizeLiveLoops(initial?.liveLoops ?? base.liveLoops),
       ui: { ...base.ui, ...(initial?.ui ?? {}) },
     };
   }
