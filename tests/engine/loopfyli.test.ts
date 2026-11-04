@@ -63,4 +63,33 @@ describe("Loopfyli — Live Loops compartilhado", () => {
     expect(state.bpm).toBe(240);
     expect(state.scenes[0].patternIds).toEqual([]);
   });
+
+  it("aplica solo e expõe o volume independente da track no clock", () => {
+    const state = createDefaultLiveLoops();
+    state.playing = true;
+    state.patterns[0].tracks[0].events.push({ step: 0, kind: "drum", enabled: true, velocity: 1, drum: "kick" });
+    state.patterns[0].tracks[1].events.push({ step: 0, kind: "drum", enabled: true, velocity: 1, drum: "snare" });
+    state.patterns[0].tracks[1].solo = true;
+    state.patterns[0].tracks[1].volume = 0.35;
+    const events: Array<{ trackId?: string; trackVolume?: number }> = [];
+    const clock = new SharedLoopClock((event) => { if (event.trackId) events.push(event); });
+    clock.tick(state, 0);
+    expect(events).toHaveLength(1);
+    expect(events[0].trackId).toBe("loop-track-2");
+    expect(events[0].trackVolume).toBeCloseTo(0.35);
+  });
+
+  it("retoma a partir do passo atual sem despejar eventos perdidos", () => {
+    const state = createDefaultLiveLoops();
+    state.playing = true;
+    state.patterns[0].tracks[0].events.push({ step: 0, kind: "drum", enabled: true, velocity: 1, drum: "kick" });
+    const events: number[] = [];
+    const clock = new SharedLoopClock((event) => { if (event.trackId) events.push(event.step); });
+    clock.tick(state, 0);
+    state.playing = false;
+    clock.tick(state, 4);
+    state.playing = true;
+    clock.tick(state, 4.01);
+    expect(events.length).toBe(1);
+  });
 });

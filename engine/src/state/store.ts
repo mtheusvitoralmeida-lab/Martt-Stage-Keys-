@@ -54,6 +54,8 @@ export interface UiState {
   sf2Tab: "FACTORY" | "MYSF2" | "IMPORTED" | "FAVORITES";
   presetSearch: string;
   meterTick: number;
+  /** passo atual do relógio Loopfyli, somente visual e não persistido */
+  loopStep: number;
   /** última nota tocada (display digital) */
   lastNote: string;
   /** acorde formado pelas notas pressionadas */
@@ -214,6 +216,7 @@ export function createInitialState(): AppState {
       sf2Tab: "FACTORY",
       presetSearch: "",
       meterTick: 0,
+      loopStep: -1,
       lastNote: "--",
       chord: { name: "", notes: "", degrees: "", alternatives: [] },
       toast: "",

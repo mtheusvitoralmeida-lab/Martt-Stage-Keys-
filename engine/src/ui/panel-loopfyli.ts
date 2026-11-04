@@ -15,6 +15,7 @@ export interface LoopfyliPanelDeps {
 }
 
 const divisions: LoopDivision[] = ["1/4", "1/8", "1/16", "1/32"];
+const quantizeGrid: Record<LoopDivision, number> = { "1/4": 4, "1/8": 2, "1/16": 1, "1/32": 1 };
 const btn = (label: string, cls: string, fn: () => void): HTMLButtonElement => {
   const b = h("button", `loop-btn ${cls}`, label) as HTMLButtonElement;
   b.type = "button";
@@ -56,7 +57,13 @@ export function buildLoopfyliPanel(deps: LoopfyliPanelDeps): Panel {
   patternHead.append(h("span", "loop-section-label", "PATTERN / CENA"), patternSelect);
   const division = h("select", "loop-division") as HTMLSelectElement;
   for (const value of divisions) { const o = document.createElement("option"); o.value = value; o.textContent = value; division.appendChild(o); }
-  division.addEventListener("change", () => deps.update((s) => { s.quantize = division.value as LoopDivision; }));
+  division.addEventListener("change", () => deps.update((s) => {
+    s.quantize = division.value as LoopDivision;
+    const gridSize = quantizeGrid[s.quantize];
+    for (const pattern of s.patterns) for (const track of pattern.tracks) {
+      for (const event of track.events) event.step = Math.max(0, Math.min(track.length - 1, Math.round(event.step / gridSize) * gridSize));
+    }
+  }));
   patternHead.append(h("span", "loop-section-label", "QUANTIZAÇÃO"), division);
   el.appendChild(patternHead);
 
@@ -92,7 +99,8 @@ export function buildLoopfyliPanel(deps: LoopfyliPanelDeps): Panel {
       row.appendChild(h("span", "loop-track-label", track.name));
       for (let step = 0; step < 16; step++) {
         const event = track.events.find((e) => e.step === step);
-        const cell = btn("", `loop-cell ${event?.enabled ? "on" : ""}`, () => deps.update((next) => {
+        const isPlayhead = state.ui.loopStep >= 0 && state.ui.loopStep % track.length === step;
+        const cell = btn("", `loop-cell ${event?.enabled ? "on" : ""} ${isPlayhead ? "playhead" : ""}`, () => deps.update((next) => {
           const p = next.patterns.find((x) => x.id === pattern.id); const t = p?.tracks.find((x) => x.id === track.id); if (!t) return;
           const existing = t.events.find((e) => e.step === step);
           if (existing) existing.enabled = !existing.enabled;

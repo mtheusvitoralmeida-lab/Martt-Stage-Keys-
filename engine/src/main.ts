@@ -98,16 +98,17 @@ const loopClock = new SharedLoopClock((clockEvent) => {
     if (queued) store.update((draft) => { draft.liveLoops.activeSceneId = queued; draft.liveLoops.queuedSceneId = null; });
     return;
   }
+  store.patchUi({ loopStep: clockEvent.step });
   const event = clockEvent.event;
   if (!event || !event.enabled) return;
   if (event.kind === "drum" && event.drum) {
     const slot = station.state.drums.pads.find((candidate) => candidate.role === event.drum);
-    if (slot) stagePads.triggerPad(slot, event.velocity, engine.ctx.currentTime);
+    if (slot) stagePads.triggerPad(slot, event.velocity * (clockEvent.trackVolume ?? 1), engine.ctx.currentTime);
     return;
   }
   if (event.kind === "note" && event.note !== undefined) {
     const synth = wave3For(event.part ?? store.get().ui.activePart);
-    synth.noteOn(event.note, Math.round(event.velocity * 127));
+    synth.noteOn(event.note, Math.round(event.velocity * (clockEvent.trackVolume ?? 1) * 127));
     window.setTimeout(() => synth.noteOff(event.note!), Math.max(40, Math.round((event.durationSteps ?? 1) * 60_000 / store.get().liveLoops.bpm / 4)));
   }
 });
@@ -1303,7 +1304,7 @@ const loopfyliPanel = buildLoopfyliPanel({
   },
   setBpm: (bpm) => { station.setBpm(bpm); store.update((draft) => { draft.liveLoops.bpm = station.state.clock.bpm; }); schedulePersist(); },
   tapTempo: () => { station.tapTempo(); store.update((draft) => { draft.liveLoops.bpm = station.state.clock.bpm; }); schedulePersist(); },
-  toggleMetronome: () => station.toggleMetronome(),
+  toggleMetronome: () => { station.toggleMetronome(); store.update((draft) => { draft.liveLoops.metronome = station.state.clock.metronome; }); schedulePersist(); },
   queueScene: (id) => store.update((draft) => { draft.liveLoops.queuedSceneId = id; }),
   setTab: (tab) => store.patchUi({ tab }),
 });
