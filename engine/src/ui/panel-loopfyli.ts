@@ -1,5 +1,11 @@
 import type { AppState } from "../state/store";
-import type { LoopDivision, LiveLoopsState } from "../loops/loopfyli";
+import {
+  createDefaultLoopPattern,
+  createDefaultLoopTrack,
+  type LoopDivision,
+  type LoopEvent,
+  type LiveLoopsState,
+} from "../loops/loopfyli";
 import { clear, h } from "./dom";
 import type { Panel } from "./panels-main";
 
@@ -16,6 +22,7 @@ export interface LoopfyliPanelDeps {
 
 const divisions: LoopDivision[] = ["1/4", "1/8", "1/16", "1/32"];
 const quantizeGrid: Record<LoopDivision, number> = { "1/4": 4, "1/8": 2, "1/16": 1, "1/32": 0.5 };
+const clone = <T,>(value: T): T => structuredClone(value);
 const btn = (label: string, cls: string, fn: () => void): HTMLButtonElement => {
   const b = h("button", `loop-btn ${cls}`, label) as HTMLButtonElement;
   b.type = "button";
@@ -39,23 +46,43 @@ export function buildLoopfyliPanel(deps: LoopfyliPanelDeps): Panel {
   bpm.type = "number"; bpm.min = "30"; bpm.max = "240"; bpm.step = "1";
   bpm.addEventListener("change", () => deps.setBpm(Number(bpm.value)));
   transport.append(play, pause, stop, record, h("label", "loop-bpm-label", "BPM"), bpm, tap, metro);
-  const keys = btn("TECLAS", "loop-back", () => deps.setTab("KEYS"));
-  header.append(title, transport, keys);
+  header.append(title, transport, btn("TECLAS", "loop-back", () => deps.setTab("KEYS")));
   el.appendChild(header);
 
   const sceneBar = h("div", "loop-scenes");
-  const sceneButtons = new Map<string, HTMLButtonElement>();
   const sceneAdd = btn("+ CENA", "loop-add", () => deps.update((s) => {
+    const pattern = s.patterns[0];
     const n = s.scenes.length + 1;
-    s.scenes.push({ id: `loop-scene-${Date.now()}`, name: `SCENE ${n}`, patternIds: [s.patterns[0]?.id ?? ""], quantize: s.quantize });
+    s.scenes.push({ id: `loop-scene-${Date.now()}`, name: `SCENE ${n}`, patternIds: pattern ? [pattern.id] : [], quantize: s.quantize });
   }));
-  sceneBar.append(h("span", "loop-section-label", "CENAS"), sceneAdd);
   el.appendChild(sceneBar);
 
   const patternHead = h("div", "loop-pattern-head");
   const patternSelect = h("select", "loop-pattern-select") as HTMLSelectElement;
-  patternSelect.addEventListener("change", () => deps.update((s) => { s.activeSceneId = patternSelect.value; }));
-  patternHead.append(h("span", "loop-section-label", "PATTERN / CENA"), patternSelect);
+  const addPattern = btn("+ PATTERN", "loop-add", () => deps.update((s) => {
+    const scene = s.scenes.find((x) => x.id === s.activeSceneId) ?? s.scenes[0];
+    const source = s.patterns.find((x) => x.id === scene?.patternIds[0]) ?? s.patterns[0];
+    const next = createDefaultLoopPattern(`loop-pattern-${Date.now()}`, `PATTERN ${s.patterns.length + 1}`);
+    if (source) next.tracks = clone(source.tracks);
+    s.patterns.push(next);
+    scene?.patternIds.push(next.id);
+  }));
+  const duplicatePattern = btn("DUPLICAR", "loop-edit", () => deps.update((s) => {
+    const scene = s.scenes.find((x) => x.id === s.activeSceneId) ?? s.scenes[0];
+    const source = s.patterns.find((x) => x.id === patternSelect.value);
+    if (!source || !scene) return;
+    const next = clone(source); next.id = `loop-pattern-${Date.now()}`; next.name = `${source.name} COPY`;
+    s.patterns.push(next); scene.patternIds.push(next.id);
+  }));
+  const deletePattern = btn("EXCLUIR", "loop-danger", () => deps.update((s) => {
+    const id = patternSelect.value;
+    if (!id || s.patterns.length <= 1) return;
+    s.patterns = s.patterns.filter((pattern) => pattern.id !== id);
+    for (const scene of s.scenes) scene.patternIds = scene.patternIds.filter((patternId) => patternId !== id);
+    for (const scene of s.scenes) if (!scene.patternIds.length) scene.patternIds = [s.patterns[0].id];
+  }));
+  patternSelect.addEventListener("change", () => { selectedPatternId = patternSelect.value; refreshFromCurrent(); });
+  patternHead.append(h("span", "loop-section-label", "PATTERN"), patternSelect, addPattern, duplicatePattern, deletePattern);
   const division = h("select", "loop-division") as HTMLSelectElement;
   for (const value of divisions) { const o = document.createElement("option"); o.value = value; o.textContent = value; division.appendChild(o); }
   division.addEventListener("change", () => deps.update((s) => {
@@ -70,81 +97,96 @@ export function buildLoopfyliPanel(deps: LoopfyliPanelDeps): Panel {
   el.appendChild(patternHead);
 
   const grid = h("div", "loop-grid");
-  el.appendChild(grid);
+  const inspector = h("div", "loop-event-inspector");
   const mixer = h("div", "loop-mixer");
-  el.appendChild(mixer);
-  const hint = h("div", "loopfyli-hint", "Toque nos steps para ativar. A troca de cena entra na fila no próximo compasso.");
-  el.appendChild(hint);
+  el.append(grid, inspector, mixer);
+  el.appendChild(h("div", "loopfyli-hint", "Células criam eventos reais. Use DUPLICAR/EXCLUIR para organizar patterns e tracks; alterações são persistidas no preset ativo."));
+
+  let selectedPatternId = "";
+  let selectedTrackId = "";
+  let selectedStep = -1;
+  let lastState: AppState | null = null;
+  let refreshFromCurrent = () => undefined;
+
+  function currentPattern(state: LiveLoopsState) {
+    const scene = state.scenes.find((x) => x.id === state.activeSceneId) ?? state.scenes[0];
+    if (!scene) return undefined;
+    const id = scene.patternIds.includes(selectedPatternId) ? selectedPatternId : scene.patternIds[0];
+    selectedPatternId = id ?? "";
+    return state.patterns.find((x) => x.id === id) ?? state.patterns[0];
+  }
 
   function refresh(state: AppState): void {
+    lastState = state;
     const s = state.liveLoops;
-    bpm.value = String(s.bpm);
-    division.value = s.quantize;
+    bpm.value = String(s.bpm); division.value = s.quantize;
+    const scene = s.scenes.find((x) => x.id === s.activeSceneId) ?? s.scenes[0];
     clear(sceneBar);
     sceneBar.append(h("span", "loop-section-label", "CENAS"), sceneAdd);
-    for (const scene of s.scenes) {
-      const b = btn(scene.name, `loop-scene ${scene.id === s.activeSceneId ? "active" : ""}`, () => deps.queueScene(scene.id));
-      b.classList.toggle("queued", scene.id === s.queuedSceneId);
-      sceneBar.appendChild(b); sceneButtons.set(scene.id, b);
+    for (const item of s.scenes) {
+      const sceneButton = btn(item.name, `loop-scene ${item.id === s.activeSceneId ? "active" : ""}`, () => deps.queueScene(item.id));
+      sceneButton.classList.toggle("queued", item.id === s.queuedSceneId);
+      sceneBar.appendChild(sceneButton);
+    }
+    if (scene) {
+      sceneBar.append(
+        btn("RENOMEAR", "loop-edit", () => { const name = prompt("Nome da cena", scene.name); if (name?.trim()) deps.update((next) => { const target = next.scenes.find((x) => x.id === scene.id); if (target) target.name = name.trim().slice(0, 32); }); }),
+        btn("DUPLICAR", "loop-edit", () => deps.update((next) => { const copy = clone(scene); copy.id = `loop-scene-${Date.now()}`; copy.name = `${scene.name} COPY`; next.scenes.push(copy); })),
+        btn("EXCLUIR", "loop-danger", () => deps.update((next) => { if (next.scenes.length > 1) { next.scenes = next.scenes.filter((x) => x.id !== scene.id); next.activeSceneId = next.scenes[0].id; } })),
+      );
     }
     clear(patternSelect);
-    for (const scene of s.scenes) { const o = document.createElement("option"); o.value = scene.id; o.textContent = scene.name; o.selected = scene.id === s.activeSceneId; patternSelect.appendChild(o); }
-    clear(grid);
-    const scene = s.scenes.find((x) => x.id === s.activeSceneId) ?? s.scenes[0];
-    const pattern = s.patterns.find((x) => x.id === scene?.patternIds[0]) ?? s.patterns[0];
+    for (const id of scene?.patternIds ?? []) {
+      const pattern = s.patterns.find((x) => x.id === id); if (!pattern) continue;
+      const o = document.createElement("option"); o.value = pattern.id; o.textContent = pattern.name; o.selected = pattern.id === selectedPatternId; patternSelect.appendChild(o);
+    }
+    const pattern = currentPattern(s);
     if (!pattern) return;
-    const head = h("div", "loop-grid-row loop-grid-head"); head.appendChild(h("span", "loop-track-label", "TRACK"));
     const columns = s.quantize === "1/32" ? 32 : 16;
-    for (let i = 0; i < columns; i++) head.appendChild(h("span", "loop-step-number", String(i + 1)));
-    grid.appendChild(head);
-    const findTrack = (next: LiveLoopsState, patternId: string, trackId: string): typeof pattern.tracks[number] | undefined =>
-      next.patterns.find((candidate) => candidate.id === patternId)?.tracks.find((candidate) => candidate.id === trackId);
+    clear(grid);
+    const head = h("div", "loop-grid-row loop-grid-head"); head.appendChild(h("span", "loop-track-label", `${pattern.name} · TRACKS`));
+    for (let i = 0; i < columns; i++) head.appendChild(h("span", "loop-step-number", String(i + 1))); grid.appendChild(head);
+    const findTrack = (next: LiveLoopsState, trackId: string) => next.patterns.find((x) => x.id === pattern.id)?.tracks.find((x) => x.id === trackId);
     for (const track of pattern.tracks) {
       const row = h("div", "loop-grid-row");
-      row.appendChild(h("span", "loop-track-label", track.name));
-      const mode = document.createElement("select");
-      mode.className = "loop-track-mode";
-      mode.innerHTML = '<option value="drum">DRUM</option><option value="note">MELODIA</option>';
-      mode.value = track.mode;
-      mode.title = "Tipo de evento desta track";
-      mode.addEventListener("change", () => deps.update((next) => { const t = findTrack(next, pattern.id, track.id); if (t) t.mode = mode.value as "note" | "drum"; }));
-      row.appendChild(mode);
+      const label = h("div", "loop-track-label loop-track-label-actions"); label.append(h("span", "loop-track-label-text", track.name));
+      label.append(btn("+", "loop-mini", () => deps.update((next) => { const target = findTrack(next, track.id); if (!target) return; const copy = clone(target); copy.id = `loop-track-${Date.now()}`; copy.name = `${target.name} COPY`; next.patterns.find((x) => x.id === pattern.id)?.tracks.push(copy); })), btn("×", "loop-mini loop-danger", () => deps.update((next) => { const p = next.patterns.find((x) => x.id === pattern.id); if (p && p.tracks.length > 1) p.tracks = p.tracks.filter((x) => x.id !== track.id); })));
+      row.appendChild(label);
+      const mode = document.createElement("select"); mode.className = "loop-track-mode"; mode.innerHTML = '<option value="drum">DRUM</option><option value="note">MELODIA</option>'; mode.value = track.mode; mode.title = "Tipo de evento";
+      mode.addEventListener("change", () => deps.update((next) => { const t = findTrack(next, track.id); if (t) t.mode = mode.value as "note" | "drum"; })); row.appendChild(mode);
       for (let step = 0; step < columns; step++) {
         const eventStep = s.quantize === "1/32" ? step * 0.5 : step;
         const event = track.events.find((e) => Math.abs(e.step - eventStep) < 0.001);
         const isPlayhead = state.ui.loopStep >= 0 && state.ui.loopStep % (track.length * (s.quantize === "1/32" ? 2 : 1)) === eventStep;
-        const cell = btn("", `loop-cell ${event?.enabled ? "on" : ""} ${event?.kind === "note" ? "melodic" : ""} ${isPlayhead ? "playhead" : ""}`, () => deps.update((next) => {
-          const p = next.patterns.find((x) => x.id === pattern.id); const t = p?.tracks.find((x) => x.id === track.id); if (!t) return;
-          const existing = t.events.find((e) => Math.abs(e.step - eventStep) < 0.001);
-          if (existing) existing.enabled = !existing.enabled;
-          else t.events.push(t.mode === "note"
-            ? { step: eventStep, kind: "note", note: 60, durationSteps: s.quantize === "1/32" ? 0.5 : 1, gate: 0.9, enabled: true, velocity: 0.9, part: state.ui.activePart }
-            : { step: eventStep, kind: "drum", drum: "kick", enabled: true, velocity: 0.9 });
-        }));
-        cell.style.setProperty("--track-color", track.color); row.appendChild(cell);
+        const cell = btn("", `loop-cell ${event?.enabled ? "on" : ""} ${event?.kind === "note" ? "melodic" : ""} ${isPlayhead ? "playhead" : ""}`, () => {
+          selectedPatternId = pattern.id; selectedTrackId = track.id; selectedStep = eventStep;
+          deps.update((next) => { const t = findTrack(next, track.id); if (!t) return; const existing = t.events.find((e) => Math.abs(e.step - eventStep) < 0.001); if (existing) existing.enabled = !existing.enabled; else t.events.push(t.mode === "note" ? { step: eventStep, kind: "note", note: 60, durationSteps: s.quantize === "1/32" ? 0.5 : 1, gate: 0.9, enabled: true, velocity: 0.9, part: state.ui.activePart } : { step: eventStep, kind: "drum", drum: "kick", enabled: true, velocity: 0.9 }); });
+        }); cell.style.setProperty("--track-color", track.color); row.appendChild(cell);
       }
       grid.appendChild(row);
     }
-    clear(mixer);
-    mixer.appendChild(h("div", "loop-section-label", "MIXER DE LOOPS"));
+    clear(inspector);
+    const selectedTrack = pattern.tracks.find((x) => x.id === selectedTrackId);
+    const selectedEvent = selectedTrack?.events.find((x) => Math.abs(x.step - selectedStep) < 0.001);
+    if (selectedTrack && selectedEvent) {
+      const note = h("input", "loop-event-input") as HTMLInputElement; note.type = "number"; note.min = "0"; note.max = "127"; note.value = String(selectedEvent.note ?? 60); note.disabled = selectedEvent.kind !== "note";
+      const velocity = h("input", "loop-event-input") as HTMLInputElement; velocity.type = "range"; velocity.min = "0"; velocity.max = "1"; velocity.step = ".01"; velocity.value = String(selectedEvent.velocity);
+      const duration = h("input", "loop-event-input") as HTMLInputElement; duration.type = "number"; duration.min = ".5"; duration.max = "128"; duration.step = ".5"; duration.value = String(selectedEvent.durationSteps ?? 1);
+      const patch = (field: "note" | "velocity" | "durationSteps") => deps.update((next) => { const t = next.patterns.find((x) => x.id === pattern.id)?.tracks.find((x) => x.id === selectedTrack.id); const e = t?.events.find((x) => Math.abs(x.step - selectedStep) < 0.001); if (!e) return; if (field === "note") e.note = Math.max(0, Math.min(127, Number(note.value))); if (field === "velocity") e.velocity = Number(velocity.value); if (field === "durationSteps") e.durationSteps = Math.max(0.5, Number(duration.value)); });
+      note.addEventListener("change", () => patch("note")); velocity.addEventListener("input", () => patch("velocity")); duration.addEventListener("change", () => patch("durationSteps"));
+      inspector.append(h("span", "loop-section-label", `EVENTO · ${selectedTrack.name} · STEP ${selectedStep + 1}`), h("label", "loop-event-label", "NOTA"), note, h("label", "loop-event-label", "VELOCIDADE"), velocity, h("label", "loop-event-label", "DURAÇÃO"), duration, btn("REMOVER EVENTO", "loop-danger", () => deps.update((next) => { const t = next.patterns.find((x) => x.id === pattern.id)?.tracks.find((x) => x.id === selectedTrack.id); if (t) t.events = t.events.filter((x) => Math.abs(x.step - selectedStep) >= 0.001); })));
+    }
+    clear(mixer); mixer.appendChild(h("div", "loop-section-label", "MIXER DE LOOPS"));
     for (const track of pattern.tracks) {
-      const row = h("div", "loop-mixer-row");
-      row.appendChild(h("span", "loop-track-name", track.name));
-      const arm = btn(s.recordingPatternId === pattern.id && s.recordingTrackId === track.id ? "ARMADA" : "ARM", `loop-arm ${s.recordingPatternId === pattern.id && s.recordingTrackId === track.id ? "on" : ""}`, () => deps.update((next) => { next.recordingPatternId = pattern.id; next.recordingTrackId = track.id; }));
-      const mute = btn(track.muted ? "MUTED" : "M", `loop-mute ${track.muted ? "on" : ""}`, () => deps.update((next) => { const t = findTrack(next, pattern.id, track.id); if (t) t.muted = !t.muted; }));
-      const solo = btn(track.solo ? "SOLO" : "S", `loop-solo ${track.solo ? "on" : ""}`, () => deps.update((next) => { const t = findTrack(next, pattern.id, track.id); if (t) t.solo = !t.solo; }));
-      const volume = h("input", "loop-volume") as HTMLInputElement; volume.type = "range"; volume.min = "0"; volume.max = "1"; volume.step = ".01"; volume.value = String(track.volume); volume.addEventListener("input", () => deps.update((next) => { const t = findTrack(next, pattern.id, track.id); if (t) t.volume = Number(volume.value); }));
-      const pan = h("input", "loop-pan") as HTMLInputElement; pan.type = "range"; pan.min = "-1"; pan.max = "1"; pan.step = ".01"; pan.value = String(track.pan); pan.title = "PAN L / C / R"; pan.addEventListener("input", () => deps.update((next) => { const t = findTrack(next, pattern.id, track.id); if (t) t.pan = Number(pan.value); }));
-      const reverb = h("input", "loop-fx-mini") as HTMLInputElement; reverb.type = "range"; reverb.min = "0"; reverb.max = "1"; reverb.step = ".01"; reverb.value = String(track.fx.reverb); reverb.title = "REVERB"; reverb.addEventListener("input", () => deps.update((next) => { const t = findTrack(next, pattern.id, track.id); if (t) t.fx.reverb = Number(reverb.value); }));
-      const makeFx = (name: "delay" | "chorus" | "comp"): HTMLInputElement => {
-        const input = h("input", "loop-fx-mini") as HTMLInputElement;
-        input.type = "range"; input.min = "0"; input.max = "1"; input.step = ".01"; input.value = String(track.fx[name]); input.title = name.toUpperCase();
-        input.addEventListener("input", () => deps.update((next) => { const t = findTrack(next, pattern.id, track.id); if (t) t.fx[name] = Number(input.value); }));
-        return input;
-      };
-      row.append(arm, mute, solo, volume, pan, reverb, makeFx("delay"), makeFx("chorus"), makeFx("comp")); mixer.appendChild(row);
+      const row = h("div", "loop-mixer-row"); row.appendChild(h("span", "loop-track-name", track.name));
+      const armed = s.recordingPatternId === pattern.id && s.recordingTrackId === track.id;
+      row.append(btn(armed ? "ARMADA" : "ARM", `loop-arm ${armed ? "on" : ""}`, () => deps.update((next) => { next.recordingPatternId = pattern.id; next.recordingTrackId = track.id; })), btn("RENOMEAR", "loop-mini", () => { const name = prompt("Nome da track", track.name); if (name?.trim()) deps.update((next) => { const t = findTrack(next, track.id); if (t) t.name = name.trim().slice(0, 24); }); }), btn(track.muted ? "MUTED" : "M", `loop-mute ${track.muted ? "on" : ""}`, () => deps.update((next) => { const t = findTrack(next, track.id); if (t) t.muted = !t.muted; })), btn(track.solo ? "SOLO" : "S", `loop-solo ${track.solo ? "on" : ""}`, () => deps.update((next) => { const t = findTrack(next, track.id); if (t) t.solo = !t.solo; })));
+      const range = (cls: string, min: string, max: string, value: number, title: string, apply: (v: number, next: LiveLoopsState) => void) => { const input = h("input", cls) as HTMLInputElement; input.type = "range"; input.min = min; input.max = max; input.step = ".01"; input.value = String(value); input.title = title; input.addEventListener("input", () => deps.update((next) => apply(Number(input.value), next))); return input; };
+      row.append(range("loop-volume", "0", "1", track.volume, "VOLUME", (v, next) => { const t = findTrack(next, track.id); if (t) t.volume = v; }), range("loop-pan", "-1", "1", track.pan, "PAN", (v, next) => { const t = findTrack(next, track.id); if (t) t.pan = v; }), ...(["reverb", "delay", "chorus", "comp"] as const).map((name) => range("loop-fx-mini", "0", "1", track.fx[name], name.toUpperCase(), (v, next) => { const t = findTrack(next, track.id); if (t) t.fx[name] = v; })));
+      mixer.appendChild(row);
     }
   }
 
-  return { el, refresh, tick: () => { /* o playhead é atualizado pelo relógio compartilhado */ } };
+  refreshFromCurrent = () => { if (lastState) refresh(lastState); };
+  return { el, refresh, tick: () => { /* playhead chega pelo Store */ } };
 }
