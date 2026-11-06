@@ -7,6 +7,8 @@ import {
   quantizeBeat,
   quantizeStep,
   sanitizeLiveLoops,
+  stepsPerBar,
+  automationValue,
 } from "../../engine/src/loops/loopfyli";
 
 describe("Loopfyli — Live Loops compartilhado", () => {
@@ -44,6 +46,32 @@ describe("Loopfyli — Live Loops compartilhado", () => {
     expect(restored.recordingTrackId).toBe(track.id);
     expect(restored.recordedEvents[0].patternId).toBe(source.patterns[0].id);
     expect(restored.recordedEvents[0].trackId).toBe(track.id);
+  });
+
+  it("persiste compasso, swing e pontos de automação", () => {
+    const source = createDefaultLiveLoops();
+    source.timeSignature = "3/4";
+    source.swing = 0.6;
+    source.patterns[0].tracks[0].automation = { volume: [{ step: 0, value: 0.2 }, { step: 8, value: 0.8 }] };
+    const restored = importLiveLoops(exportLiveLoops(source));
+    expect(restored.timeSignature).toBe("3/4");
+    expect(restored.swing).toBeCloseTo(0.6);
+    expect(stepsPerBar(restored.timeSignature)).toBe(12);
+    expect(automationValue(restored.patterns[0].tracks[0], "volume", 4, 0)).toBeCloseTo(0.5);
+  });
+
+  it("desloca o segundo subpasso com swing sem alterar o passo musical", () => {
+    const state = createDefaultLiveLoops();
+    state.playing = true;
+    state.swing = 1;
+    state.patterns[0].tracks[0].events.push({ step: 1, kind: "drum", enabled: true, velocity: 1, drum: "kick" });
+    const emitted: Array<{ step: number; at: number }> = [];
+    const clock = new SharedLoopClock((event) => { if (event.trackId) emitted.push({ step: event.step, at: event.at }); });
+    clock.tick(state, 0);
+    clock.tick(state, 0.2);
+    expect(emitted.some((event) => event.step === 1)).toBe(true);
+    const swung = emitted.find((event) => event.step === 1)!;
+    expect(swung.at).toBeGreaterThan(0.2);
   });
 
   it("emite a subdivisão intermediária quando a resolução é 1/32", () => {

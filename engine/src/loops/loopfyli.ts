@@ -8,6 +8,13 @@ import type { DrumSoundId, MidiMapping, PartId } from "../types";
 
 export type LoopStepKind = "note" | "drum";
 export type LoopDivision = "1/4" | "1/8" | "1/16" | "1/32";
+export type LoopTimeSignature = "4/4" | "3/4" | "6/8";
+export type LoopAutomationTarget = "volume" | "pan" | "reverb" | "delay" | "chorus" | "comp";
+
+export interface LoopAutomationPoint {
+  step: number;
+  value: number;
+}
 
 export interface LoopEvent {
   step: number;
@@ -54,6 +61,7 @@ export interface LoopTrack {
   division: LoopDivision;
   mode: LoopStepKind;
   fx: LoopTrackFx;
+  automation?: Partial<Record<LoopAutomationTarget, LoopAutomationPoint[]>>;
   events: LoopEvent[];
 }
 
@@ -76,6 +84,8 @@ export interface LiveLoopsState {
   bpm: number;
   metronome: boolean;
   quantize: LoopDivision;
+  swing: number;
+  timeSignature: LoopTimeSignature;
   playing: boolean;
   recording: boolean;
   activeSceneId: string;
@@ -114,6 +124,7 @@ export function createDefaultLoopTrack(index = 0): LoopTrack {
     division: "1/16",
     mode: index === 0 ? "note" : "drum",
     fx: { reverb: 0, delay: 0, chorus: 0, comp: 0 },
+    automation: {},
     events: [],
   };
 }
@@ -129,6 +140,8 @@ export function createDefaultLiveLoops(): LiveLoopsState {
     bpm: 78,
     metronome: false,
     quantize: "1/16",
+    swing: 0,
+    timeSignature: "4/4",
     playing: false,
     recording: false,
     activeSceneId: "loop-scene-1",
@@ -176,6 +189,7 @@ export function sanitizeLiveLoops(input: Partial<LiveLoopsState> | null | undefi
   };
   const safeDivision = (value: unknown, fallback: LoopDivision): LoopDivision =>
     value === "1/4" || value === "1/8" || value === "1/16" || value === "1/32" ? value : fallback;
+  const safeTimeSignature = (value: unknown): LoopTimeSignature => value === "3/4" || value === "6/8" ? value : "4/4";
   const patterns = Array.isArray(input?.patterns) && input.patterns.length
     ? input!.patterns.map((raw, pIndex) => ({
         ...createDefaultLoopPattern(String(raw.id || `loop-pattern-${pIndex + 1}`), String(raw.name || `PATTERN ${pIndex + 1}`)),
@@ -196,6 +210,12 @@ export function sanitizeLiveLoops(input: Partial<LiveLoopsState> | null | undefi
                 chorus: safeUnit(track.fx?.chorus, 0, 0, 1),
                 comp: safeUnit(track.fx?.comp, 0, 0, 1),
               },
+              automation: Object.fromEntries((['volume', 'pan', 'reverb', 'delay', 'chorus', 'comp'] as LoopAutomationTarget[]).map((target) => [
+                target,
+                Array.isArray(track.automation?.[target])
+                  ? track.automation[target]!.filter((point) => Number.isFinite(point.step) && Number.isFinite(point.value)).map((point) => ({ step: Math.max(0, Number(point.step)), value: Math.max(0, Math.min(1, Number(point.value))) })).sort((a, b) => a.step - b.step)
+                  : [],
+              ])),
               events: Array.isArray(track.events) ? track.events.filter((event) => Number.isFinite(event.step)).map((event) => ({
                 ...event,
                 step: Math.max(0, Math.round(Number(event.step) * 2) / 2),
@@ -222,6 +242,8 @@ export function sanitizeLiveLoops(input: Partial<LiveLoopsState> | null | undefi
     bpm: Math.max(30, Math.min(240, Math.round(Number(input?.bpm) || base.bpm))),
     metronome: Boolean(input?.metronome),
     quantize: safeDivision(input?.quantize, base.quantize),
+    swing: safeUnit(input?.swing, base.swing, 0, 1),
+    timeSignature: safeTimeSignature(input?.timeSignature),
     playing: Boolean(input?.playing),
     recording: Boolean(input?.recording),
     activeSceneId,
@@ -247,6 +269,25 @@ export function sanitizeLiveLoops(input: Partial<LiveLoopsState> | null | undefi
       ? input.recordingTrackId
       : null,
   };
+}
+
+export function stepsPerBar(signature: LoopTimeSignature): number {
+  return signature === "3/4" || signature === "6/8" ? 12 : 16;
+}
+
+/** Interpola o valor de automação no passo musical atual. */
+export function automationValue(track: LoopTrack, target: LoopAutomationTarget, step: number, fallback: number): number {
+  const points = track.automation?.[target] ?? [];
+  if (!points.length) return fallback;
+  if (step <= points[0].step) return points[0].value;
+  const last = points[points.length - 1];
+  if (step >= last.step) return last.value;
+  const nextIndex = points.findIndex((point) => point.step >= step);
+  const next = points[nextIndex];
+  const previous = points[nextIndex - 1];
+  if (!next || !previous || next.step === previous.step) return previous?.value ?? fallback;
+  const ratio = (step - previous.step) / (next.step - previous.step);
+  return previous.value + (next.value - previous.value) * ratio;
 }
 
 /** Relógio compartilhado: o host chama tick() usando currentTime do AudioContext. */
@@ -301,7 +342,8 @@ export class SharedLoopClock {
     const hasSolo = activeTracks.some((track) => track.solo);
     for (let step = this.lastStep + 1; step <= absoluteStep; step++) {
       const musicalStep = step / factor;
-      this.emit({ type: "step", step: musicalStep, at: step * stepDuration });
+      const swingDelay = step % 2 === 1 ? stepDuration * state.swing * 0.5 : 0;
+      this.emit({ type: "step", step: musicalStep, at: audioTime + swingDelay });
       for (const patternId of scene?.patternIds ?? []) {
         const pattern = state.patterns.find((candidate) => candidate.id === patternId);
         for (const track of pattern?.tracks ?? []) {
@@ -309,14 +351,14 @@ export class SharedLoopClock {
           const eventStep = musicalStep % loopLength;
           const event = track.events.find((candidate) => candidate.enabled && Math.abs(candidate.step - eventStep) < 0.001);
           if (event && track.enabled && !track.muted && (!hasSolo || track.solo)) {
-            this.emit({ type: "step", patternId: pattern?.id, trackId: track.id, event, trackVolume: track.volume, step: musicalStep, at: step * stepDuration });
+            this.emit({ type: "step", patternId: pattern?.id, trackId: track.id, event, trackVolume: track.volume, step: musicalStep, at: audioTime + swingDelay });
           }
         }
       }
     }
     this.lastStep = absoluteStep;
     if (!state.queuedSceneId) this.sceneQueued = false;
-    if (state.queuedSceneId && !this.sceneQueued && absoluteStep % (16 * factor) === 0) {
+    if (state.queuedSceneId && !this.sceneQueued && absoluteStep % (stepsPerBar(state.timeSignature) * factor) === 0) {
       this.sceneQueued = true;
       this.emit({ type: "scene", step: absoluteStep / factor, at: audioTime });
     }

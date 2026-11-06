@@ -76,3 +76,13 @@ Isso corrige o ciclo de vida lógico observado no código, mas não prova latên
 - A alteração de passo respeita a grade atual, inclusive quantização 1/32, e limita o evento ao comprimento da track.
 - O resultado é funcional no estado/persistência do Loopfyli; automação, swing e um piano roll gráfico contínuo ainda não foram inventados porque não há evidência inequívoca de seu comportamento nos vídeos disponíveis.
 - Validação desta etapa: `pnpm check`, `pnpm test` (**91 aprovados, 1 ignorado**), `pnpm engine:build` e `git diff --check` aprovados.
+
+## 7. Atualização incremental — transporte e edição avançada do Loopfyli
+
+Nesta etapa foram implementados comportamentos funcionais, não apenas controles visuais. O estado persistente do Loopfyli agora inclui `swing` de 0 a 1 e assinatura `4/4`, `3/4` ou `6/8`; o relógio compartilhado usa a assinatura para decidir o limite de troca de cena e emite o atraso de swing no evento musical. A quantização 1/32 continua preservada.
+
+Tracks agora aceitam pontos de automação para `volume`, `pan`, `reverb`, `delay`, `chorus` e `comp`. O painel permite escolher o alvo, gravar um ponto no passo selecionado e o coordenador aplica interpolação aos nós de áudio da track durante a reprodução. O valor de pan é convertido corretamente entre a representação normalizada da automação e o intervalo estéreo -1..1.
+
+O editor Loopfyli recebeu ações `DESFAZER` e `REFAZER`. O histórico é limitado a 80 estados, limpa o redo após nova edição e interrompe/recicla o áudio do Loopfyli ao restaurar um estado para evitar notas presas ou runtimes antigos. O histórico cobre as mutações realizadas pelo painel; eventos de gravação em tempo real continuam tratados pelo fluxo de gravação e não são falsamente declarados como undo físico.
+
+Foram adicionados testes de round-trip de swing/compasso/automação e teste determinístico do atraso de swing. Validação: `pnpm check` aprovado; `pnpm test` com **93 testes aprovados e 1 ignorado**; `pnpm engine:build` aprovado; `git diff --check` aprovado. A prévia Metro ficou indisponível após um erro interno do watcher Expo/Metro (`DependencyGraph._onHasteChange`), sem erro de TypeScript ou build do engine.

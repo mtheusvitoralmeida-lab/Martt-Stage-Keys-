@@ -19,6 +19,8 @@ export interface LoopfyliPanelDeps {
   tapTempo(): void;
   toggleMetronome(): void;
   queueScene(id: string): void;
+  undo(): void;
+  redo(): void;
   setTab(tab: "KEYS" | "PADS" | "WAVE3"): void;
 }
 
@@ -47,7 +49,7 @@ export function buildLoopfyliPanel(deps: LoopfyliPanelDeps): Panel {
   const bpm = h("input", "loop-bpm") as HTMLInputElement;
   bpm.type = "number"; bpm.min = "30"; bpm.max = "240"; bpm.step = "1";
   bpm.addEventListener("change", () => deps.setBpm(Number(bpm.value)));
-  transport.append(play, pause, stop, record, h("label", "loop-bpm-label", "BPM"), bpm, tap, metro);
+  transport.append(play, pause, stop, record, btn("↶ DESFAZER", "loop-edit", () => deps.undo()), btn("↷ REFAZER", "loop-edit", () => deps.redo()), h("label", "loop-bpm-label", "BPM"), bpm, tap, metro);
   header.append(title, transport, btn("TECLAS", "loop-back", () => deps.setTab("KEYS")));
   el.appendChild(header);
 
@@ -96,6 +98,13 @@ export function buildLoopfyliPanel(deps: LoopfyliPanelDeps): Panel {
     }
   }));
   patternHead.append(h("span", "loop-section-label", "QUANTIZAÇÃO"), division);
+  const signature = h("select", "loop-division") as HTMLSelectElement;
+  for (const value of ["4/4", "3/4", "6/8"] as const) { const o = document.createElement("option"); o.value = value; o.textContent = value; signature.appendChild(o); }
+  signature.addEventListener("change", () => deps.update((s) => { s.timeSignature = signature.value as typeof s.timeSignature; }));
+  const swing = h("input", "loop-swing") as HTMLInputElement;
+  swing.type = "range"; swing.min = "0"; swing.max = "1"; swing.step = ".01";
+  swing.addEventListener("input", () => deps.update((s) => { s.swing = Number(swing.value); }));
+  patternHead.append(h("span", "loop-section-label", "COMPASSO"), signature, h("span", "loop-section-label", "SWING"), swing);
   el.appendChild(patternHead);
 
   const grid = h("div", "loop-grid");
@@ -121,7 +130,7 @@ export function buildLoopfyliPanel(deps: LoopfyliPanelDeps): Panel {
   function refresh(state: AppState): void {
     lastState = state;
     const s = state.liveLoops;
-    bpm.value = String(s.bpm); division.value = s.quantize;
+    bpm.value = String(s.bpm); division.value = s.quantize; signature.value = s.timeSignature; swing.value = String(s.swing);
     const scene = s.scenes.find((x) => x.id === s.activeSceneId) ?? s.scenes[0];
     clear(sceneBar);
     sceneBar.append(h("span", "loop-section-label", "CENAS"), sceneAdd);
@@ -205,6 +214,18 @@ export function buildLoopfyliPanel(deps: LoopfyliPanelDeps): Panel {
       row.append(btn(armed ? "ARMADA" : "ARM", `loop-arm ${armed ? "on" : ""}`, () => deps.update((next) => { next.recordingPatternId = pattern.id; next.recordingTrackId = track.id; })), btn("RENOMEAR", "loop-mini", () => { const name = prompt("Nome da track", track.name); if (name?.trim()) deps.update((next) => { const t = findTrack(next, track.id); if (t) t.name = name.trim().slice(0, 24); }); }), btn(track.muted ? "MUTED" : "M", `loop-mute ${track.muted ? "on" : ""}`, () => deps.update((next) => { const t = findTrack(next, track.id); if (t) t.muted = !t.muted; })), btn(track.solo ? "SOLO" : "S", `loop-solo ${track.solo ? "on" : ""}`, () => deps.update((next) => { const t = findTrack(next, track.id); if (t) t.solo = !t.solo; })));
       const range = (cls: string, min: string, max: string, value: number, title: string, apply: (v: number, next: LiveLoopsState) => void) => { const input = h("input", cls) as HTMLInputElement; input.type = "range"; input.min = min; input.max = max; input.step = ".01"; input.value = String(value); input.title = title; input.addEventListener("input", () => deps.update((next) => apply(Number(input.value), next))); return input; };
       row.append(range("loop-volume", "0", "1", track.volume, "VOLUME", (v, next) => { const t = findTrack(next, track.id); if (t) t.volume = v; }), range("loop-pan", "-1", "1", track.pan, "PAN", (v, next) => { const t = findTrack(next, track.id); if (t) t.pan = v; }), ...(["reverb", "delay", "chorus", "comp"] as const).map((name) => range("loop-fx-mini", "0", "1", track.fx[name], name.toUpperCase(), (v, next) => { const t = findTrack(next, track.id); if (t) t.fx[name] = v; })));
+      const autoTarget = document.createElement("select"); autoTarget.className = "loop-track-mode";
+      for (const target of ["volume", "pan", "reverb", "delay", "chorus", "comp"] as const) { const option = document.createElement("option"); option.value = target; option.textContent = `AUTO ${target.toUpperCase()}`; autoTarget.appendChild(option); }
+      const autoValue = range("loop-fx-mini", "0", "1", track.volume, "VALOR DA AUTOMAÇÃO", () => undefined);
+      const autoPoint = btn("GRAVAR PONTO", "loop-mini", () => deps.update((next) => {
+        const t = findTrack(next, track.id); if (!t) return;
+        const target = autoTarget.value as "volume" | "pan" | "reverb" | "delay" | "chorus" | "comp";
+        const point = { step: selectedTrackId === track.id && selectedStep >= 0 ? selectedStep : 0, value: Number(autoValue.value) };
+        t.automation ??= {};
+        const points = t.automation[target] ?? [];
+        t.automation[target] = [...points.filter((candidate) => Math.abs(candidate.step - point.step) > 0.001), point].sort((a, b) => a.step - b.step);
+      }));
+      row.append(autoTarget, autoValue, autoPoint);
       mixer.appendChild(row);
     }
   }

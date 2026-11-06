@@ -68,7 +68,7 @@ import {
 import { buildStagePadsPanel, createStationLogo, type StagePadsPanelDeps } from "./ui/panel-stage-pads";
 import { buildWave3Panel, type Wave3PanelDeps } from "./ui/panel-wave3";
 import { buildLoopfyliPanel } from "./ui/panel-loopfyli";
-import { SharedLoopClock, quantizeBeat, sanitizeLiveLoops, type LoopEvent, type LoopTrack } from "./loops/loopfyli";
+import { SharedLoopClock, automationValue, quantizeBeat, sanitizeLiveLoops, type LiveLoopsState, type LoopEvent, type LoopTrack } from "./loops/loopfyli";
 const GENERALUSER_SF2_FILE = "GeneralUser-GS.sf2";
 
 const bridge = new HostBridge();
@@ -119,14 +119,20 @@ function loopAudioFor(track: LoopTrack, trackKey = track.id): LoopTrackAudio {
   applyLoopTrackAudio(track, runtime);
   return runtime;
 }
-function applyLoopTrackAudio(track: LoopTrack, runtime = loopAudioFor(track)): void {
+function applyLoopTrackAudio(track: LoopTrack, runtime = loopAudioFor(track), step = 0): void {
   const now = engine.ctx.currentTime;
-  runtime.input.gain.setTargetAtTime(track.enabled && !track.muted ? Math.max(0, Math.min(1, track.volume)) : 0, now, 0.012);
-  runtime.pan.pan.setTargetAtTime(Math.max(-1, Math.min(1, track.pan)), now, 0.012);
-  runtime.fx.setReverb({ on: track.fx.reverb > 0.001, mix: track.fx.reverb * 0.55, size: 0.42, decay: 0.5, damp: 0.4 });
-  runtime.fx.setDelay({ on: track.fx.delay > 0.001, mix: track.fx.delay * 0.45, time: 60 / store.get().liveLoops.bpm / 2, feedback: 0.2 + track.fx.delay * 0.35, pingpong: true });
-  runtime.fx.setChorus({ on: track.fx.chorus > 0.001, mix: track.fx.chorus * 0.55, rate: 0.45, depth: 0.35, spread: 0.8 });
-  runtime.fx.setComp({ on: track.fx.comp > 0.001, threshold: -10 - track.fx.comp * 16, ratio: 2 + track.fx.comp * 5, attack: 0.006, release: 0.18, makeup: track.fx.comp * 2 });
+  const volume = automationValue(track, "volume", step, track.volume);
+  const pan = automationValue(track, "pan", step, (track.pan + 1) / 2) * 2 - 1;
+  const reverb = automationValue(track, "reverb", step, track.fx.reverb);
+  const delay = automationValue(track, "delay", step, track.fx.delay);
+  const chorus = automationValue(track, "chorus", step, track.fx.chorus);
+  const comp = automationValue(track, "comp", step, track.fx.comp);
+  runtime.input.gain.setTargetAtTime(track.enabled && !track.muted ? Math.max(0, Math.min(1, volume)) : 0, now, 0.012);
+  runtime.pan.pan.setTargetAtTime(Math.max(-1, Math.min(1, pan)), now, 0.012);
+  runtime.fx.setReverb({ on: reverb > 0.001, mix: reverb * 0.55, size: 0.42, decay: 0.5, damp: 0.4 });
+  runtime.fx.setDelay({ on: delay > 0.001, mix: delay * 0.45, time: 60 / store.get().liveLoops.bpm / 2, feedback: 0.2 + delay * 0.35, pingpong: true });
+  runtime.fx.setChorus({ on: chorus > 0.001, mix: chorus * 0.55, rate: 0.45, depth: 0.35, spread: 0.8 });
+  runtime.fx.setComp({ on: comp > 0.001, threshold: -10 - comp * 16, ratio: 2 + comp * 5, attack: 0.006, release: 0.18, makeup: comp * 2 });
 }
 /** Station Pads: Musical Pads (12 blocos cromáticos) + Drum Pads + clock. */
 const station = new StationController({
@@ -153,7 +159,7 @@ const loopClock = new SharedLoopClock((clockEvent) => {
   const track = activePattern?.tracks.find((t) => t.id === clockEvent.trackId);
   if (!track) return;
   const runtime = loopAudioFor(track, `${clockEvent.patternId ?? "pattern"}:${track.id}`);
-  applyLoopTrackAudio(track, runtime);
+  applyLoopTrackAudio(track, runtime, clockEvent.step);
   if (event.kind === "drum" && event.drum) {
     const slot = station.state.drums.pads.find((candidate) => candidate.role === event.drum);
     if (slot) stagePads.triggerPad(slot, event.velocity, engine.ctx.currentTime, runtime.input);
@@ -185,6 +191,33 @@ let midiStatus: { available: boolean; error: string | null; sysex: boolean } = {
 };
 let loopRecordOrigin = 0;
 const loopRecordedActive = new Map<string, Array<{ index: number; eventIndex: number; started: number; patternId: string; trackId: string }>>();
+const loopUndo: LiveLoopsState[] = [];
+const loopRedo: LiveLoopsState[] = [];
+
+function updateLiveLoops(mutator: (state: LiveLoopsState) => void): void {
+  loopUndo.push(structuredClone(store.get().liveLoops));
+  if (loopUndo.length > 80) loopUndo.shift();
+  loopRedo.length = 0;
+  store.update((draft) => mutator(draft.liveLoops));
+}
+
+function restoreLoopHistory(source: LiveLoopsState, target: LiveLoopsState[]): void {
+  target.push(structuredClone(store.get().liveLoops));
+  store.update((draft) => { draft.liveLoops = structuredClone(source); });
+  stopLoopAudio();
+  loopClock.reset();
+  schedulePersist();
+}
+
+function undoLiveLoops(): void {
+  const previous = loopUndo.pop();
+  if (previous) restoreLoopHistory(previous, loopRedo);
+}
+
+function redoLiveLoops(): void {
+  const next = loopRedo.pop();
+  if (next) restoreLoopHistory(next, loopUndo);
+}
 
 /** Interrompe a performance antes de trocar o estado que a dirige. */
 function panicPerformanceAudio(): void {
@@ -1471,7 +1504,7 @@ const loopfyliPanel = buildLoopfyliPanel({
   getState: () => store.get().liveLoops,
   update: (mutate) => {
     const wasRecording = store.get().liveLoops.recording;
-    store.update((draft) => mutate(draft.liveLoops));
+    updateLiveLoops(mutate);
     const nowRecording = store.get().liveLoops.recording;
     if (!wasRecording && nowRecording) {
       loopRecordOrigin = performance.now();
@@ -1499,7 +1532,9 @@ const loopfyliPanel = buildLoopfyliPanel({
   setBpm: (bpm) => { station.setBpm(bpm); store.update((draft) => { draft.liveLoops.bpm = station.state.clock.bpm; }); schedulePersist(); },
   tapTempo: () => { station.tapTempo(); store.update((draft) => { draft.liveLoops.bpm = station.state.clock.bpm; }); schedulePersist(); },
   toggleMetronome: () => { station.toggleMetronome(); store.update((draft) => { draft.liveLoops.metronome = station.state.clock.metronome; }); schedulePersist(); },
-  queueScene: (id) => store.update((draft) => { draft.liveLoops.queuedSceneId = id; }),
+  queueScene: (id) => updateLiveLoops((state) => { state.queuedSceneId = id; }),
+  undo: undoLiveLoops,
+  redo: redoLiveLoops,
   setTab: (tab) => store.patchUi({ tab }),
 });
 const wave3PanelDeps: Wave3PanelDeps = {
