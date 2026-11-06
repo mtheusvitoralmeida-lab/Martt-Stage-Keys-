@@ -68,3 +68,11 @@ Após a matriz, foram aplicadas duas correções incrementais, cada uma validada
 - Validação automatizada desta etapa: `pnpm check` aprovado; `pnpm test` aprovado com **91 testes aprovados e 1 ignorado**; `pnpm engine:build` aprovado; `git diff --check` aprovado.
 
 Isso corrige o ciclo de vida lógico observado no código, mas não prova latência, ruído, RAM, CPU ou estabilidade prolongada em Android. Os relatórios `.md` gerados automaticamente durante a análise de vídeo são evidência de trabalho temporária e não devem ser incluídos no bundle do aplicativo.
+
+## 6. Atualização incremental — editor Loopfyli
+- Implementado em `engine/src/ui/panel-loopfyli.ts`: clicar em uma célula existente agora seleciona o evento sem desativá-lo acidentalmente; células vazias continuam criando eventos reais.
+- O inspector agora edita passo/posição, nota MIDI, parte Wave-3, velocity, gate, duração e som do Drum Pad.
+- Adicionada ação explícita `ATIVAR/DESATIVAR` para o evento selecionado e preservada a remoção do evento.
+- A alteração de passo respeita a grade atual, inclusive quantização 1/32, e limita o evento ao comprimento da track.
+- O resultado é funcional no estado/persistência do Loopfyli; automação, swing e um piano roll gráfico contínuo ainda não foram inventados porque não há evidência inequívoca de seu comportamento nos vídeos disponíveis.
+- Validação desta etapa: `pnpm check`, `pnpm test` (**91 aprovados, 1 ignorado**), `pnpm engine:build` e `git diff --check` aprovados.

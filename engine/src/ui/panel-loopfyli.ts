@@ -6,8 +6,10 @@ import {
   type LoopEvent,
   type LiveLoopsState,
 } from "../loops/loopfyli";
+import { DRUM_SOUND_LABELS, DRUM_SOUNDS } from "../station/logic";
 import { clear, h } from "./dom";
 import type { Panel } from "./panels-main";
+import { PART_IDS } from "../types";
 
 export interface LoopfyliPanelDeps {
   getState(): LiveLoopsState;
@@ -160,7 +162,8 @@ export function buildLoopfyliPanel(deps: LoopfyliPanelDeps): Panel {
         const isPlayhead = state.ui.loopStep >= 0 && state.ui.loopStep % (track.length * (s.quantize === "1/32" ? 2 : 1)) === eventStep;
         const cell = btn("", `loop-cell ${event?.enabled ? "on" : ""} ${event?.kind === "note" ? "melodic" : ""} ${isPlayhead ? "playhead" : ""}`, () => {
           selectedPatternId = pattern.id; selectedTrackId = track.id; selectedStep = eventStep;
-          deps.update((next) => { const t = findTrack(next, track.id); if (!t) return; const existing = t.events.find((e) => Math.abs(e.step - eventStep) < 0.001); if (existing) existing.enabled = !existing.enabled; else t.events.push(t.mode === "note" ? { step: eventStep, kind: "note", note: 60, durationSteps: s.quantize === "1/32" ? 0.5 : 1, gate: 0.9, enabled: true, velocity: 0.9, part: state.ui.activePart } : { step: eventStep, kind: "drum", drum: "kick", enabled: true, velocity: 0.9 }); });
+          if (event) refreshFromCurrent();
+          else deps.update((next) => { const t = findTrack(next, track.id); if (!t) return; t.events.push(t.mode === "note" ? { step: eventStep, kind: "note", note: 60, durationSteps: s.quantize === "1/32" ? 0.5 : 1, gate: 0.9, enabled: true, velocity: 0.9, part: state.ui.activePart } : { step: eventStep, kind: "drum", drum: "kick", enabled: true, velocity: 0.9 }); });
         }); cell.style.setProperty("--track-color", track.color); row.appendChild(cell);
       }
       grid.appendChild(row);
@@ -169,12 +172,31 @@ export function buildLoopfyliPanel(deps: LoopfyliPanelDeps): Panel {
     const selectedTrack = pattern.tracks.find((x) => x.id === selectedTrackId);
     const selectedEvent = selectedTrack?.events.find((x) => Math.abs(x.step - selectedStep) < 0.001);
     if (selectedTrack && selectedEvent) {
+      const step = h("input", "loop-event-input") as HTMLInputElement; step.type = "number"; step.min = "0"; step.max = String(selectedTrack.length * (s.quantize === "1/32" ? 2 : 1) - quantizeGrid[s.quantize]); step.step = String(quantizeGrid[s.quantize]); step.value = String(selectedEvent.step);
       const note = h("input", "loop-event-input") as HTMLInputElement; note.type = "number"; note.min = "0"; note.max = "127"; note.value = String(selectedEvent.note ?? 60); note.disabled = selectedEvent.kind !== "note";
       const velocity = h("input", "loop-event-input") as HTMLInputElement; velocity.type = "range"; velocity.min = "0"; velocity.max = "1"; velocity.step = ".01"; velocity.value = String(selectedEvent.velocity);
       const duration = h("input", "loop-event-input") as HTMLInputElement; duration.type = "number"; duration.min = ".5"; duration.max = "128"; duration.step = ".5"; duration.value = String(selectedEvent.durationSteps ?? 1);
-      const patch = (field: "note" | "velocity" | "durationSteps") => deps.update((next) => { const t = next.patterns.find((x) => x.id === pattern.id)?.tracks.find((x) => x.id === selectedTrack.id); const e = t?.events.find((x) => Math.abs(x.step - selectedStep) < 0.001); if (!e) return; if (field === "note") e.note = Math.max(0, Math.min(127, Number(note.value))); if (field === "velocity") e.velocity = Number(velocity.value); if (field === "durationSteps") e.durationSteps = Math.max(0.5, Number(duration.value)); });
-      note.addEventListener("change", () => patch("note")); velocity.addEventListener("input", () => patch("velocity")); duration.addEventListener("change", () => patch("durationSteps"));
-      inspector.append(h("span", "loop-section-label", `EVENTO · ${selectedTrack.name} · STEP ${selectedStep + 1}`), h("label", "loop-event-label", "NOTA"), note, h("label", "loop-event-label", "VELOCIDADE"), velocity, h("label", "loop-event-label", "DURAÇÃO"), duration, btn("REMOVER EVENTO", "loop-danger", () => deps.update((next) => { const t = next.patterns.find((x) => x.id === pattern.id)?.tracks.find((x) => x.id === selectedTrack.id); if (t) t.events = t.events.filter((x) => Math.abs(x.step - selectedStep) >= 0.001); })));
+      const gate = h("input", "loop-event-input") as HTMLInputElement; gate.type = "range"; gate.min = "0.05"; gate.max = "1"; gate.step = ".01"; gate.value = String(selectedEvent.gate ?? 0.9);
+      const drum = h("select", "loop-event-input") as HTMLSelectElement;
+      for (const sound of DRUM_SOUNDS) { const option = document.createElement("option"); option.value = sound; option.textContent = DRUM_SOUND_LABELS[sound]; option.selected = sound === selectedEvent.drum; drum.appendChild(option); }
+      drum.disabled = selectedEvent.kind !== "drum";
+      const part = h("select", "loop-event-input") as HTMLSelectElement;
+      for (const partId of PART_IDS) { const option = document.createElement("option"); option.value = partId; option.textContent = partId; option.selected = partId === selectedEvent.part; part.appendChild(option); }
+      part.disabled = selectedEvent.kind !== "note";
+      const patch = (field: "step" | "note" | "velocity" | "durationSteps" | "gate" | "drum" | "part") => deps.update((next) => {
+        const t = next.patterns.find((x) => x.id === pattern.id)?.tracks.find((x) => x.id === selectedTrack.id);
+        const e = t?.events.find((x) => Math.abs(x.step - selectedStep) < 0.001);
+        if (!e || !t) return;
+        if (field === "step") { const gridSize = quantizeGrid[next.quantize]; const max = t.length * (next.quantize === "1/32" ? 2 : 1) - gridSize; e.step = Math.max(0, Math.min(max, Math.round(Number(step.value) / gridSize) * gridSize)); selectedStep = e.step; }
+        if (field === "note") e.note = Math.max(0, Math.min(127, Number(note.value)));
+        if (field === "velocity") e.velocity = Number(velocity.value);
+        if (field === "durationSteps") e.durationSteps = Math.max(0.5, Number(duration.value));
+        if (field === "gate") e.gate = Number(gate.value);
+        if (field === "drum") e.drum = drum.value as typeof e.drum;
+        if (field === "part") e.part = part.value as typeof e.part;
+      });
+      step.addEventListener("change", () => patch("step")); note.addEventListener("change", () => patch("note")); velocity.addEventListener("input", () => patch("velocity")); duration.addEventListener("change", () => patch("durationSteps")); gate.addEventListener("input", () => patch("gate")); drum.addEventListener("change", () => patch("drum")); part.addEventListener("change", () => patch("part"));
+      inspector.append(h("span", "loop-section-label", `EVENTO · ${selectedTrack.name} · STEP ${selectedStep + 1}`), h("label", "loop-event-label", "PASSO"), step, h("label", "loop-event-label", "NOTA"), note, h("label", "loop-event-label", "PARTE"), part, h("label", "loop-event-label", "SOM DRUM"), drum, h("label", "loop-event-label", "VELOCIDADE"), velocity, h("label", "loop-event-label", "GATE"), gate, h("label", "loop-event-label", "DURAÇÃO"), duration, btn(selectedEvent.enabled ? "DESATIVAR" : "ATIVAR", "loop-edit", () => deps.update((next) => { const t = next.patterns.find((x) => x.id === pattern.id)?.tracks.find((x) => x.id === selectedTrack.id); const e = t?.events.find((x) => Math.abs(x.step - selectedStep) < 0.001); if (e) e.enabled = !e.enabled; })), btn("REMOVER EVENTO", "loop-danger", () => deps.update((next) => { const t = next.patterns.find((x) => x.id === pattern.id)?.tracks.find((x) => x.id === selectedTrack.id); if (t) t.events = t.events.filter((x) => Math.abs(x.step - selectedStep) >= 0.001); })));
     }
     clear(mixer); mixer.appendChild(h("div", "loop-section-label", "MIXER DE LOOPS"));
     for (const track of pattern.tracks) {
