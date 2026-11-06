@@ -51,7 +51,7 @@
 ## 4. Prioridade de implementação após a matriz
 
 1. **P0 — Áudio e ciclo de vida:** transições de preset, Stop, troca Wave-3/SF2/Loopfyli/Station e ausência de vozes presas.
-2. **P0 — Wave-3:** prova de impacto real dos presets Bright Saw, Soft Square e Warm Triangle e dos controles ativos por timbre.
+2. **P0 — Wave-3:** prova de impacto real dos presets Bright Saw, Soft Square e Warm Triangle e dos controles ativos por timbre; a matemática de afinação e o caminho de edição de vozes ativas já foram corrigidos.
 3. **P1 — Station Pads:** validar edição individual, kits, samples, FX e parada/retrigger.
 4. **P1 — Loopfyli:** consolidar edição de eventos, pattern/track/preset isolation, playhead e gravação; documentar piano roll/automação ausentes.
 5. **P1 — Integração e persistência:** round-trip de presets, sets, reload e troca de módulos.
@@ -59,10 +59,12 @@
 
 ## 5. Estado de implementação desta matriz
 
-Após a matriz, foi aplicada a primeira correção P0 no checkpoint de trabalho:
+Após a matriz, foram aplicadas duas correções incrementais, cada uma validada antes do próximo checkpoint:
 
 - `engine/src/main.ts`: introduzido `panicPerformanceAudio()` para limpar de forma idempotente SF2, Wave-3 por parte, Station Pads, timers/sintetizadores temporários do Loopfyli, roteamento lógico, sustain e destaques do teclado antes de carregar ou importar um preset.
 - Troca manual de timbre: o Wave-3 da parte também é limpo antes do carregamento assíncrono do novo instrumento, evitando sobreposição entre motores separados.
-- Validação automatizada: `pnpm check` aprovado; `pnpm test` aprovado com **89 testes aprovados e 1 ignorado**; `pnpm engine:build` aprovado; `git diff --check` aprovado.
+- `engine/src/audio/wave3.ts`: OSC desligado durante uma nota agora silencia seu ganho; Fine, oitava, Bend e Glide usam uma fórmula única; alterações de frequência chegam às vozes já ativas; desabilitar o Wave-3 libera suas vozes.
+- `tests/engine/wave3.test.ts`: cobertura determinística de oitava, Fine e Bend.
+- Validação automatizada desta etapa: `pnpm check` aprovado; `pnpm test` aprovado com **91 testes aprovados e 1 ignorado**; `pnpm engine:build` aprovado; `git diff --check` aprovado.
 
 Isso corrige o ciclo de vida lógico observado no código, mas não prova latência, ruído, RAM, CPU ou estabilidade prolongada em Android. Os relatórios `.md` gerados automaticamente durante a análise de vídeo são evidência de trabalho temporária e não devem ser incluídos no bundle do aplicativo.

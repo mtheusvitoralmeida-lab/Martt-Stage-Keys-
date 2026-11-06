@@ -25,6 +25,12 @@ export interface Wave3State {
   fx: { chorus: number; delay: number; reverb: number; comp: number };
 }
 
+/** Frequência efetiva usada pelo sintetizador, com fine em cents. */
+export function wave3OscillatorFrequency(midi: number, osc: Wave3OscillatorState, bendSemitones = 0): number {
+  const semitones = (midi - 60) + osc.octave * 12 + osc.fine / 100 + bendSemitones;
+  return 440 * Math.pow(2, semitones / 12);
+}
+
 export const DEFAULT_WAVE3_STATE: Wave3State = {
   enabled: false,
   presetName: "Init Synth",
@@ -102,7 +108,9 @@ export class Wave3Engine {
   getState(): Wave3State { return structuredClone(this.state); }
   setEnabled(enabled: boolean): void { this.state.enabled = enabled; if (!enabled) this.allNotesOff(); }
   applyState(next: Wave3State): void {
+    const wasEnabled = this.state.enabled;
     this.state = structuredClone(next);
+    if (wasEnabled && !this.state.enabled) this.allNotesOff();
     this.output.gain.setTargetAtTime(clamp(this.state.mod.master, 0, 1.2), this.ctx.currentTime, 0.025);
     this.filterBus.frequency.setTargetAtTime(clamp(this.state.filter.cutoff, 80, 19000), this.ctx.currentTime, 0.025);
     this.filterBus.Q.setTargetAtTime(clamp(this.state.filter.resonance * 18, 0.1, 18), this.ctx.currentTime, 0.025);
@@ -119,6 +127,11 @@ export class Wave3Engine {
     this.cachedDriveAmount = normalized;
     this.cachedDriveCurve = driveCurve(normalized);
     return this.cachedDriveCurve;
+  }
+  /** Mantém a mesma afinação efetiva em Note On, Fine, Bend e atualização ao vivo. */
+  private voiceFrequency(midi: number, osc: Wave3OscillatorState, bend = this.bend): number {
+    const bendSemitones = bend >= 0 ? bend * this.state.pitchBendUp : bend * this.state.pitchBendDown;
+    return wave3OscillatorFrequency(midi, osc, bendSemitones);
   }
   noteOn(midi: number, velocity = 100): void {
     if (!this.state.enabled) return;
@@ -164,12 +177,10 @@ export class Wave3Engine {
       const gain = this.ctx.createGain();
       const pan = this.ctx.createStereoPanner();
       osc.type = oscState.waveform;
-      const semitones = (midi - 60) + oscState.octave * 12 + oscState.fine / 100;
-      const freq = 440 * Math.pow(2, semitones / 12);
-      const bendSemitones = this.bend >= 0 ? this.bend * this.state.pitchBendUp : this.bend * this.state.pitchBendDown;
-      const bentFreq = freq * Math.pow(2, bendSemitones / 12);
+      const bentFreq = this.voiceFrequency(midi, oscState);
       const glide = this.state.mod.glide > 0.001 && this.previousMidi !== null;
-      osc.frequency.setValueAtTime(glide ? 440 * Math.pow(2, ((this.previousMidi! - 60) + oscState.octave * 12) / 12) : bentFreq, now);
+      const glideStart = glide ? this.voiceFrequency(this.previousMidi!, oscState, 0) : bentFreq;
+      osc.frequency.setValueAtTime(glideStart, now);
       osc.frequency.linearRampToValueAtTime(bentFreq, now + (glide ? this.state.mod.glide * 0.5 : 0.001));
       osc.detune.value = oscState.morph * 35;
       gain.gain.value = clamp(oscState.level, 0, 1);
@@ -184,10 +195,11 @@ export class Wave3Engine {
   allNotesOff(): void { for (const list of this.voices.values()) for (const v of list) this.release(v, 0.08); this.voices.clear(); }
   setPitchBend(value: number): void {
     this.bend = clamp(value, -1, 1);
-    const semitones = this.bend >= 0 ? this.bend * this.state.pitchBendUp : this.bend * this.state.pitchBendDown;
     for (const list of this.voices.values()) for (const voice of list) {
-      const base = 440 * Math.pow(2, ((voice.midi - 60) + semitones) / 12);
-      voice.oscillators.forEach((osc, i) => osc.frequency.setTargetAtTime(base * Math.pow(2, (this.state.osc[i]?.octave ?? 0) + (this.state.osc[i]?.fine ?? 0) / 1200), this.ctx.currentTime, 0.008));
+      voice.oscillators.forEach((osc, i) => {
+        const oscState = this.state.osc[i];
+        if (oscState) osc.frequency.setTargetAtTime(this.voiceFrequency(voice.midi, oscState), this.ctx.currentTime, 0.008);
+      });
     }
   }
   setModulation(value: number): void {
@@ -202,9 +214,10 @@ export class Wave3Engine {
       const oscState = this.state.osc[v.oscIndex];
       if (oscState) {
         v.oscillators[0].type = oscState.waveform;
-        v.gains[0].gain.setTargetAtTime(clamp(oscState.level, 0, 1), this.ctx.currentTime, 0.025);
+        v.gains[0].gain.setTargetAtTime(oscState.on ? clamp(oscState.level, 0, 1) : 0, this.ctx.currentTime, 0.025);
         v.pan.pan.setTargetAtTime(clamp(oscState.pan, -1, 1), this.ctx.currentTime, 0.025);
         v.oscillators[0].detune.setTargetAtTime(oscState.morph * 35, this.ctx.currentTime, 0.025);
+        v.oscillators[0].frequency.setTargetAtTime(this.voiceFrequency(v.midi, oscState), this.ctx.currentTime, 0.025);
       }
       v.filter.frequency.setTargetAtTime(clamp(this.state.filter.cutoff, 80, 19000), this.ctx.currentTime, 0.03);
       v.filter.Q.setTargetAtTime(clamp(this.state.filter.resonance * 18, 0.1, 18), this.ctx.currentTime, 0.03);
