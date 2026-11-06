@@ -709,7 +709,11 @@ export class MarttEngine {
   }
 
   private killVoice(v: VoiceHandle, fade = 0.05): void {
+    if (v.releaseAt !== null) return;
     const now = this.ctx.currentTime;
+    // Marca a voz antes de agendar o stop. Assim, voice stealing, panic e
+    // diagnósticos não a consideram ativa enquanto o callback onended aguarda.
+    v.releaseAt = now;
     try {
       holdAt(v.env.gain, now);
       v.env.gain.setTargetAtTime(0, now, fade / 3);
@@ -718,6 +722,19 @@ export class MarttEngine {
     } catch {
       /* ignore */
     }
+  }
+
+  /** Número de vozes ainda não liberadas; não inclui caudas de release. */
+  activeVoiceCount(part?: PartId): number {
+    if (part) return (this.parts.get(part)?.voices ?? []).filter((voice) => voice.releaseAt === null).length;
+    let total = 0;
+    for (const runtime of this.parts.values()) total += runtime.voices.filter((voice) => voice.releaseAt === null).length;
+    return total;
+  }
+
+  /** Snapshot por parte para diagnóstico sem expor AudioNodes ao consumidor. */
+  activeVoiceCounts(): Record<PartId, number> {
+    return Object.fromEntries(PART_IDS.map((id) => [id, this.activeVoiceCount(id)])) as Record<PartId, number>;
   }
 
   allNotesOff(): void {

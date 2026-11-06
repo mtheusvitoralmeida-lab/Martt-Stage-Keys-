@@ -20,6 +20,8 @@ export interface AndroidDiagnosticReport {
     outputLatencyMs: number | null;
     combinedLatencyMs: number | null;
     worklet: boolean;
+    activeVoices: number;
+    activeVoicesByPart: ReturnType<MarttEngine["activeVoiceCounts"]>;
   };
   soundFont: {
     item: string | null;
@@ -107,6 +109,8 @@ export async function collectAndroidDiagnostics(input: {
       outputLatencyMs: outputLatencyMs === null ? null : Math.round(outputLatencyMs * 100) / 100,
       combinedLatencyMs: combined === null ? null : Math.round(combined * 100) / 100,
       worklet: input.engine.hasWorklet,
+      activeVoices: input.engine.activeVoiceCount(),
+      activeVoicesByPart: input.engine.activeVoiceCounts(),
     },
     soundFont: {
       item: firstSf2?.name ?? null,
