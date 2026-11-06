@@ -26,6 +26,7 @@ interface LayerRuntime {
 
 interface DrumVoice {
   src: AudioBufferSourceNode;
+  filter?: BiquadFilterNode;
   gain: GainNode;
   padFx?: EffectsChain;
 }
@@ -109,6 +110,8 @@ export class StagePadsEngine {
   private step = 0;
   private nextStepTime = 0;
   private timer: number | null = null;
+  /** Callbacks de UI agendados pelo lookahead; nunca devem sobreviver ao stop. */
+  private readonly pendingTickTimers = new Set<number>();
   private tapTimes: number[] = [];
   private readonly tickListeners = new Set<(step: number) => void>();
   private resolveRole: (role: DrumSoundId) => DrumPadSlot | null = () => null;
@@ -390,8 +393,9 @@ export class StagePadsEngine {
     src.playbackRate.value = Math.pow(2, Math.max(-24, Math.min(24, pitch)) / 12);
     const gain = ctx.createGain();
     gain.gain.value = Math.max(0, Math.min(1.5, volume));
+    let filter: BiquadFilterNode | undefined;
     if (tone < 0.98) {
-      const filter = ctx.createBiquadFilter();
+      filter = ctx.createBiquadFilter();
       filter.type = "lowpass";
       filter.frequency.value = 300 + 19000 * tone * tone;
       filter.Q.value = 0.6;
@@ -413,11 +417,13 @@ export class StagePadsEngine {
     } else {
       gain.connect(destination);
     }
-    const voice: DrumVoice = { src, gain, padFx };
+    const voice: DrumVoice = { src, filter, gain, padFx };
     this.drumVoices.add(voice);
     src.onended = () => {
       this.drumVoices.delete(voice);
       try {
+        src.disconnect();
+        filter?.disconnect();
         gain.disconnect();
         voice.padFx?.dispose();
       } catch {
@@ -576,6 +582,8 @@ export class StagePadsEngine {
     this.running = false;
     if (this.timer !== null) window.clearInterval(this.timer);
     this.timer = null;
+    for (const pending of this.pendingTickTimers) window.clearTimeout(pending);
+    this.pendingTickTimers.clear();
   }
 
   stop(): void {
@@ -608,9 +616,11 @@ export class StagePadsEngine {
       }
     }
     const delayMs = Math.max(0, (time - this.ctx.currentTime) * 1000);
-    window.setTimeout(() => {
+    const pending = window.setTimeout(() => {
+      this.pendingTickTimers.delete(pending);
       for (const l of this.tickListeners) l(step);
     }, delayMs);
+    this.pendingTickTimers.add(pending);
   }
 
   private click(time: number, accent: boolean): void {
