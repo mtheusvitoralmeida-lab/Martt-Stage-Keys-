@@ -326,7 +326,10 @@ export class MarttEngine {
     this.lifecycleResumeArmed = true;
     const resume = (): void => {
       if (!this.started || this.ctx.state === "closed") return;
-      if (this.ctx.state !== "running") void this.ctx.resume().catch(() => undefined);
+      // Retoma automaticamente apenas quando a WebView voltou a ficar visível;
+      // não inicia áudio enquanto a página está em background.
+      if (document.visibilityState === "hidden") return;
+      void this.resumeIfNeeded();
     };
     document.addEventListener("visibilitychange", resume, { passive: true });
     window.addEventListener("pageshow", resume, { passive: true });
@@ -338,15 +341,29 @@ export class MarttEngine {
     if (this.autoResumeArmed) return;
     this.autoResumeArmed = true;
     const handler = (): void => {
-      void this.ctx.resume().catch(() => undefined);
-      if ((this.ctx.state as AudioContextState) === "running") {
-        document.removeEventListener("pointerdown", handler, true);
-        document.removeEventListener("keydown", handler, true);
-        this.autoResumeArmed = false;
-      }
+      void this.resumeIfNeeded().then((running) => {
+        if (running) {
+          document.removeEventListener("pointerdown", handler, true);
+          document.removeEventListener("keydown", handler, true);
+          this.autoResumeArmed = false;
+        }
+      });
     };
     document.addEventListener("pointerdown", handler, true);
     document.addEventListener("keydown", handler, true);
+  }
+
+  /** Retoma o contexto existente, sem criar outro nem iniciar vozes novas. */
+  async resumeIfNeeded(): Promise<boolean> {
+    if (this.ctx.state === "closed") return false;
+    if (this.ctx.state !== "running") {
+      try {
+        await this.ctx.resume();
+      } catch {
+        return false;
+      }
+    }
+    return this.ctx.state === "running";
   }
 
   latencyMs(): number {
