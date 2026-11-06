@@ -196,8 +196,10 @@ export function buildLoopfyliPanel(deps: LoopfyliPanelDeps): Panel {
             deps.update((next) => {
               const target = next.patterns.find((candidate) => candidate.id === pattern.id)?.tracks.find((candidate) => candidate.id === melodicTrack.id);
               if (!target) return;
+              const samePitch = target.events.find((candidate) => candidate.kind === "note" && Math.abs(candidate.step - eventStep) < 0.001 && candidate.note === midi);
               const existing = target.events.find((candidate) => candidate.kind === "note" && Math.abs(candidate.step - eventStep) < 0.001);
-              if (existing) { existing.note = midi; existing.enabled = !existing.enabled; }
+              if (samePitch) samePitch.enabled = !samePitch.enabled;
+              else if (existing) { existing.note = midi; existing.enabled = true; }
               else target.events.push({ step: eventStep, kind: "note", note: midi, durationSteps: s.quantize === "1/32" ? 0.5 : 1, gate: 0.9, enabled: true, velocity: 0.9, part: state.ui.activePart });
             });
           });

@@ -100,3 +100,11 @@ Foi adicionado um Piano Roll visual independente do step grid existente. A grade
 A implementação reutiliza o mesmo `LoopEvent`, relógio, quantização, mixer, automação e Undo/Redo. Não foi criado um segundo sequenciador nem áudio simulado. O step grid anterior permanece disponível para bateria e edição rápida.
 
 Validação: `pnpm check` aprovado; `pnpm test` com **94 testes aprovados e 1 ignorado**; `pnpm engine:build` aprovado; `git diff --check` aprovado. A confirmação visual no Preview e a confirmação de resposta sonora dependem de interação no navegador; Android físico/MIDI OTG continuam pendentes.
+
+## 10. Validação no Preview e correção de regressão visual
+
+A validação visual do Preview encontrou uma regressão introduzida na etapa anterior: `engine/src/styles.css` havia sido sobrescrito ao adicionar os estilos do Piano Roll, deixando o rack sem layout e exibindo texto sem estilização. O stylesheet completo foi restaurado a partir do checkpoint `46ba199` e os estilos do Piano Roll foram reaplicados por append; o bundle foi regenerado. Capturas desktop e retrato confirmaram novamente o tema neon, o painel de inicialização e a responsividade do rack.
+
+No Preview interativo, o Piano Roll foi aberto e confirmou 24 linhas C3–B4 e 16 colunas; após selecionar 1/32, confirmou 32 colunas. O fluxo criou C3 no step 0, moveu a nota para C4 no mesmo step e criou B4 no step 0.5. Foi corrigido o comportamento para que clicar em outra altura no mesmo step mova a nota existente; clicar na mesma altura continua alternando sua ativação. O evento persistido foi observado no estado real do engine (`loop-track-1`).
+
+O Preview permitiu verificar estado, posição temporal e integração do evento, mas não permite ouvir o áudio fisicamente nesta sessão. Assim, a reprodução sonora permanece classificada como não validada por audição humana/Android; não foi declarada como aprovada.
