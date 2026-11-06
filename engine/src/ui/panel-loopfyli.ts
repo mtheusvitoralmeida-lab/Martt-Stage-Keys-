@@ -236,7 +236,19 @@ export function buildLoopfyliPanel(deps: LoopfyliPanelDeps): Panel {
         if (field === "part") e.part = part.value as typeof e.part;
       });
       step.addEventListener("change", () => patch("step")); note.addEventListener("change", () => patch("note")); velocity.addEventListener("input", () => patch("velocity")); duration.addEventListener("change", () => patch("durationSteps")); gate.addEventListener("input", () => patch("gate")); drum.addEventListener("change", () => patch("drum")); part.addEventListener("change", () => patch("part"));
-      inspector.append(h("span", "loop-section-label", `EVENTO · ${selectedTrack.name} · STEP ${selectedStep + 1}`), h("label", "loop-event-label", "PASSO"), step, h("label", "loop-event-label", "NOTA"), note, h("label", "loop-event-label", "PARTE"), part, h("label", "loop-event-label", "SOM DRUM"), drum, h("label", "loop-event-label", "VELOCIDADE"), velocity, h("label", "loop-event-label", "GATE"), gate, h("label", "loop-event-label", "DURAÇÃO"), duration, btn(selectedEvent.enabled ? "DESATIVAR" : "ATIVAR", "loop-edit", () => deps.update((next) => { const t = next.patterns.find((x) => x.id === pattern.id)?.tracks.find((x) => x.id === selectedTrack.id); const e = t?.events.find((x) => Math.abs(x.step - selectedStep) < 0.001); if (e) e.enabled = !e.enabled; })), btn("REMOVER EVENTO", "loop-danger", () => deps.update((next) => { const t = next.patterns.find((x) => x.id === pattern.id)?.tracks.find((x) => x.id === selectedTrack.id); if (t) t.events = t.events.filter((x) => Math.abs(x.step - selectedStep) >= 0.001); })));
+      const duplicateEvent = btn("DUPLICAR EVENTO", "loop-edit", () => deps.update((next) => {
+        const track = next.patterns.find((x) => x.id === pattern.id)?.tracks.find((x) => x.id === selectedTrack.id);
+        if (!track) return;
+        const gridSize = quantizeGrid[next.quantize];
+        const max = track.length * (next.quantize === "1/32" ? 2 : 1) - gridSize;
+        const source = track.events.find((event) => Math.abs(event.step - selectedStep) < 0.001);
+        if (!source) return;
+        const duplicate = clone(source);
+        duplicate.step = Math.min(max, Math.max(0, source.step + gridSize));
+        track.events.push(duplicate);
+        selectedStep = duplicate.step;
+      }));
+      inspector.append(h("span", "loop-section-label", `EVENTO · ${selectedTrack.name} · STEP ${selectedStep + 1}`), h("label", "loop-event-label", "PASSO"), step, h("label", "loop-event-label", "NOTA"), note, h("label", "loop-event-label", "PARTE"), part, h("label", "loop-event-label", "SOM DRUM"), drum, h("label", "loop-event-label", "VELOCIDADE"), velocity, h("label", "loop-event-label", "GATE"), gate, h("label", "loop-event-label", "DURAÇÃO"), duration, btn(selectedEvent.enabled ? "DESATIVAR" : "ATIVAR", "loop-edit", () => deps.update((next) => { const t = next.patterns.find((x) => x.id === pattern.id)?.tracks.find((x) => x.id === selectedTrack.id); const e = t?.events.find((x) => Math.abs(x.step - selectedStep) < 0.001); if (e) e.enabled = !e.enabled; })), duplicateEvent, btn("REMOVER EVENTO", "loop-danger", () => deps.update((next) => { const t = next.patterns.find((x) => x.id === pattern.id)?.tracks.find((x) => x.id === selectedTrack.id); if (t) t.events = t.events.filter((x) => Math.abs(x.step - selectedStep) >= 0.001); })));
     }
     clear(mixer); mixer.appendChild(h("div", "loop-section-label", "MIXER DE LOOPS"));
     for (const track of pattern.tracks) {

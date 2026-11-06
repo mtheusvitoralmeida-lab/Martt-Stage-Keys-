@@ -1533,7 +1533,16 @@ const loopfyliPanel = buildLoopfyliPanel({
   setBpm: (bpm) => { station.setBpm(bpm); store.update((draft) => { draft.liveLoops.bpm = station.state.clock.bpm; }); schedulePersist(); },
   tapTempo: () => { station.tapTempo(); store.update((draft) => { draft.liveLoops.bpm = station.state.clock.bpm; }); schedulePersist(); },
   toggleMetronome: () => { station.toggleMetronome(); store.update((draft) => { draft.liveLoops.metronome = station.state.clock.metronome; }); schedulePersist(); },
-  queueScene: (id) => updateLiveLoops((state) => { state.queuedSceneId = id; }),
+  queueScene: (id) => updateLiveLoops((state) => {
+    // Com o transporte parado, a seleção deve ser imediata para que o editor
+    // mostre a cena escolhida. Durante playback, a troca continua quantizada
+    // pelo SharedLoopClock no próximo compasso.
+    if (state.playing) state.queuedSceneId = id;
+    else {
+      state.activeSceneId = id;
+      state.queuedSceneId = null;
+    }
+  }),
   undo: undoLiveLoops,
   redo: redoLiveLoops,
   setTab: (tab) => store.patchUi({ tab }),

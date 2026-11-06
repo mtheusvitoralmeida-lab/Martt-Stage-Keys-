@@ -133,3 +133,12 @@ A integração foi revisada a partir de `df07593`, sem commits posteriores. O fl
 A seleção manual de timbre preserva a correção de `engine.stopPart()`: a limpeza é restrita à parte selecionada, enquanto as outras partes permanecem independentes. O fallback do carregamento continua protegido por `presetLoadGeneration` e `library.ensure()` deduplica cargas concorrentes. As camadas do Station Pads usam `auxNoteOff` antes da troca para permitir crossfade, e `panic()` continua sendo a operação global de liberação.
 Não foram feitas alterações especulativas em ganho, Loopfyli, MIDI ou Station Pads porque a inspeção do caminho Interface → estado → áudio não revelou controle decorativo ou regressão reproduzível nesses contratos. A recuperação do AudioContext da etapa anterior permanece a correção funcional desta fase: `resumeIfNeeded()` aguarda a Promise real, não cria contexto, não dispara notas/loops e só é chamado com a página visível ou gesto do usuário.
 Validação desta auditoria: repositório em `a4b0e09` antes da alteração; `pnpm check`, `pnpm test` (94 aprovados, 1 ignorado), `pnpm engine:build` e `git diff --check` aprovados após a correção anterior; Preview HTTP 200. Não houve hardware Android/MIDI físico para declarar aprovação de latência, clipping, background, orientação, RAM ou CPU.
+
+## 8. Fase 5 — evolução funcional do Loopfyli
+Foram implementadas duas correções funcionais no painel Loopfyli:
+
+- O inspector de evento agora possui `DUPLICAR EVENTO`. A ação clona o evento real da track, preserva nota, velocity, gate, duração, parte ou som de bateria, coloca a cópia no próximo passo da grade vigente (1/4, 1/8, 1/16 ou 1/32), limita a posição ao comprimento musical da track e mantém a alteração dentro do histórico/persistência já existentes.
+- A seleção de cena agora é imediata quando o transporte está parado. Durante playback, continua sendo enfileirada para troca quantizada pelo `SharedLoopClock`, evitando alteração fora do compasso.
+
+Essas mudanças corrigem duas lacunas de experiência sem criar controles decorativos nem um relógio adicional. A reprodução continua usando o mesmo modelo de eventos e a mesma integração Wave-3/Drum Pads.
+Validação: `pnpm check` aprovado; `pnpm test` com 94 testes aprovados e 1 ignorado; `pnpm engine:build` aprovado; `git diff --check` aprovado. A funcionalidade foi validada por inspeção de código e build; teste de áudio físico Android/MIDI OTG permanece pendente.
