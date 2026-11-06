@@ -1,0 +1,68 @@
+# Matriz de auditoria funcional — Martt Stage Keys
+
+**Data:** 2026-11-06  
+**Base auditada:** `0c86ec6 — chore: checkpoint-base antes da matriz PadLab`  
+**Referências:** 20 vídeos PadLab/StageLab analisados integralmente; código-fonte atual em `engine/src`; testes Vitest existentes.  
+**Regra de evidência:** “Confirmado no vídeo” significa comportamento visual e/ou sonoro observável. Isso não prova a implementação interna do aplicativo de referência. “Código confirmado” significa caminho identificável no projeto atual. Áudio físico Android/MIDI externo não foi medido nesta sessão.
+
+## 1. Matriz principal
+
+| Área | Estado atual | Problema identificado | Correção necessária | Teste/evidência |
+|---|---|---|---|---|
+| **Base de código** | **Funcionando parcialmente** | A arquitetura é coerente: Expo/React Native + engine TypeScript em WebView, com módulos separados para áudio, SF2, MIDI, Wave-3, Station Pads e Loopfyli. O repositório está limpo no checkpoint-base, mas as análises `.md` geradas pelos vídeos estão como arquivos não rastreados. | Preservar a arquitetura; remover relatórios temporários do working tree antes do checkpoint; executar `pnpm check`, testes, build e `git diff --check` após as correções. | `package.json`, árvore `engine/src`, `git status`, histórico canônico.
+| **Áudio** | **Funcionando parcialmente** | Há limpeza de vozes, limiter/worklet, cache SF2 e retomada do AudioContext implementados. O vídeo do Martt mostrou áudio distorcido/acelerado ao trocar para Glide Lead, mas a gravação não permite separar falha do app de falha da captura. Não há medição física Android nesta etapa. | Fazer uma auditoria de transições simultâneas SF2/Wave-3/Station/Loopfyli; garantir cancelamento idempotente, sem voz presa, e ganho seguro durante troca de preset e Stop. Não declarar latência física aprovada. | Autoteste Chromium, testes de Note On/Off, sustain, polifonia, troca rápida e inspeção de nós; Android/MIDI físico permanecem pendentes.
+| **Design** | **Funcionando parcialmente** | A identidade neon verde e o rack horizontal existem, além de Design separado para módulos. Os vídeos mostram uma hierarquia de performance útil: cabeçalho compacto, menus por contexto, tela retrato para pads e landscape para mixer/Wave-3. Ainda há diferença de organização, densidade e feedback em relação às referências; alguns atalhos no vídeo do Martt não produziram mudança observável. | Refinar navegação e estados ativos sem copiar identidade do PadLab: menus de contexto claros, indicação de seleção, layout retrato/paisagem, controles acessíveis e feedback de carregamento/erro. | Validação de DOM/CSS, captura de Preview somente para defeitos visuais concretos; teste manual em Android ainda necessário.
+| **Loopfyli** | **Funcionando parcialmente** | O núcleo possui patterns, scenes, tracks, clock compartilhado, BPM, metrônomo, quantização 1/4–1/32, playhead, mute/solo, ARM, volume, pan, FX por track, gravação MIDI e integração com Wave-3/Drum Pads. O painel possui grid step e inspector de nota/velocity/duração. | Completar o que os vídeos tornam necessário: edição mais próxima de piano roll (seleção e alteração de eventos sem depender apenas da célula), swing/compasso explícitos se suportados pelo contrato, automação somente se houver caminho de áudio real, e revisão de Stop/troca de preset. Não criar botões decorativos. | `tests/engine/loopfyli.test.ts`, teste de gravação no Chromium, regressões de BPM/pausa/cenas; automação e piano roll completo ainda não comprovados.
+| **Wave-3** | **Funcionando parcialmente** | Existem 3 osciladores, Saw/Square/Sine/Triangle, ADSR, filtro, LFO, Drive, Glide, Pitch Bend, Mono/Poly, visualização live e estado independente por parte/preset. O painel aplica presets reais ao estado e a vozes ativas. | Validar e corrigir qualquer preset cujo nome não altere parâmetros reais; garantir que controles de Cutoff/Resonance/Drive/LFO/Glide e Bright Saw/Soft Square/Warm Triangle cheguem ao motor da parte correta. Revalidar long-press do fader e troca de parte. | Testes unitários de estado + teste de áudio Chromium via API de diagnóstico; teste de controlador MIDI e latência no Android pendentes.
+| **Station Pads** | **Funcionando parcialmente** | Existem 6 bancos musicais, 6 bancos Drum, 48 pads, cores, pitch, volume, FX individuais, samples, kits, MIDI learn, metrônomo, tap tempo, sets, logo oficial e Pad Mix com 4 camadas reais. Foram corrigidos HOLD/LATCH, pré-aquecimento, retrigger e descarte de FX. | Conferir todos os caminhos de toque longo, troca de banco/kit, pads vazios, efeitos individuais e parada simultânea; alinhar nomes/seleção de sons e feedback de menu. Validar que cada alteração muda áudio, não só estado visual. | `tests/engine/station.test.ts`, testes estruturais de samples/FX; áudio real Android e medição de latência ainda pendentes.
+| **MIDI** | **Funcionando parcialmente** | MIDI é inicializado cedo, recebe Note On/Off, velocity, sustain, pitch bend, modulação, Program Change e CC mappings; há normalização de Note On com velocity zero e gravação MIDI Loopfyli. Os vídeos confirmam visualmente o padrão de MIDI Learn de faders e sets, mas não há controlador físico conectado nesta sessão. | Revisar mapeamento de efeitos/sets por long-press, prioridade entre learn e roteamento, troca de dispositivo e limpeza de listeners; testar canal 10 dos drums e mapeamentos por parte. | `tests/engine/midi.test.ts`, injeção MIDI de diagnóstico, autoteste Chromium; hardware MIDI físico pendente.
+| **Android** | **Não foi possível verificar** | Não há dispositivo ADB/emulador físico disponível no ambiente atual. WebView, orientação, RAM/CPU, latência, áudio de baixa latência e OTG não podem ser declarados aprovados. | Manter diagnóstico Android no app e preparar roteiro de teste físico: modelo, Android, WebView, AudioContext, sample rate, base/output latency, RAM/CPU, MIDI OTG e uso prolongado. | Apenas Chromium/Web Preview e inspeção de código; execução física depende de aparelho conectado.
+| **Persistência** | **Funcionando parcialmente** | Presets salvam partes, FX, MIDI, Wave-3 por parte e Live Loops; Station Pads tem store/sets próprios e mirror nativo. O risco principal é troca de preset/Stop deixar estado de áudio ou loops antigos ativos. | Testar round-trip completo: salvar, alterar, restaurar, importar/exportar, trocar preset durante loop, reset e recuperação após reload; garantir que campos novos sejam normalizados sem perder dados legados. | `tests/engine/presets.test.ts`, testes Loopfyli/Station, mirror IndexedDB/AsyncStorage; persistência física após reinício Android ainda pendente.
+
+## 2. Recursos observados nos vídeos e comparação
+
+| Comportamento observado nas referências | Evidência | Martt Stage Keys atual | Classificação | Próxima ação |
+|---|---|---|---|---|
+| Menu de metrônomo, BPM, Tap Tempo e click | Vídeos 1000112964, 1000114653, 1ae…12230 | Station Pads possui BPM, metrônomo, tap e loop; Loopfyli possui BPM/metrônomo/tap. | **Funcionando parcialmente** | Verificar compasso/swing e sincronização única entre módulos.
+| Live Pads com pads musicais contínuos | 1000112964, 1000112979, 1000117280 | Musical Pads com modos LATCH/HOLD/SOLO, camadas e fade/FX. | **Funcionando parcialmente** | Validar troca e parada simultânea em áudio.
+| Drum Kits selecionáveis e pads com áudio | 1000112979, 1000117280, 1000114653 | Kits e slots reais com renderização de sons, samples e 48 pads por bancos. | **Funcionando parcialmente** | Testar kit/pad vazio, retrigger, pitch, FX e liberação.
+| Pad Mix com canais, volume, mute e troca de timbre por canal | 1000112979, 1000117280, 1000114653 | Pad Mix possui camadas reais e mixer do Station Pads. | **Funcionando parcialmente** | Conferir todos os canais, mudança de timbre e persistência.
+| Edição individual: volume, pitch, cor, Reverb e categorias de samples | 1000112964, 1000114653, 1000117280 | Drum Pad editor possui volume/pitch/tone/reverb/effects/source/color; Musical layers têm timbre/volume/oitava. | **Funcionando parcialmente** | Validar impacto sonoro por campo e comportamento de toque longo.
+| StageLab landscape com faders, mute/solo, FX e master | 1000112964, 1000112979 | Mixer horizontal, faders, mute/solo, FX globais e EQ/comp por parte. | **Funcionando parcialmente** | Refinar atalhos e checar que todos os controles atualizam áudio.
+| MIDI Learn de faders, FX e sets | 1000112964, 1000112979 | MIDI Learn de partes/FX/Station e gesto long-press já existem. | **Funcionando parcialmente** | Validar no hardware físico; não declarar sincronização perfeita sem aparelho.
+| Sets/presets salvos e recall rápido | 1000112964, 1000112979 | Factory/user presets, SAVE/SAVE AS/duplicate/delete/favorite/import/export e Station sets. | **Funcionando parcialmente** | Testar recall durante áudio/loop e limpar vozes antigas.
+| Wave-3 com 3 OSC, ADSR, filtros, LFO, Glide e presets | 1000112964, 1000112979, 1000117247 | Wave-3 real por parte, com visualização e parâmetros persistentes. | **Funcionando parcialmente** | Validar presets e controles ativos com teste de áudio.
+| Importação SF2 externa e seleção de preset real | 1000112964 | Parser SF2, Worker/fallback, cache sob demanda e biblioteca existem. | **Funcionando parcialmente** | Testar troca rápida e caso de banco ausente/duplicado.
+| Split, oitava, semitons e pan por timbre | 1000112964 | `zone`, split point, octave, transpose e pan existem por parte. | **Funcionando corretamente no código; áudio físico não verificado** | Manter e incluir em regressão.
+| Loopfyli com patterns, scenes, tracks, grid, playhead e gravação | Vídeos de Live Loops/Wave-3 e prompts anexados | Núcleo e painel existem; gravação MIDI e integração de áudio foram implementadas. | **Funcionando parcialmente** | Completar edição de eventos, Stop/troca de preset e validação de múltiplas patterns.
+| Piano Roll visual completo | Referência/prompt; não confirmado de forma inequívoca em todos os vídeos | O painel atual é step grid com inspector de nota/velocity/duração, não um piano roll temporal completo. | **Ausente/parcial** | Implementar somente se necessário, reutilizando eventos existentes e com áudio real.
+| Automação por track | Prompt mestre; não confirmada com evidência clara nos vídeos | Não existe um envelope de automação identificável no contrato atual. | **Ausente** | Planejar separadamente; não adicionar controles falsos nesta rodada.
+| Histórico Undo/Redo | Não confirmado nos vídeos | Não há API de histórico identificável no painel Loopfyli. | **Ausente** | Planejar após estabilização, não bloquear correções de áudio.
+| Notação sustenido/bemol/relativa | 1000114653 e 1000112964 | O projeto possui i18n/chord ID, mas a equivalência completa desses modos no Station Pads precisa ser confirmada no código/UI. | **Funcionando parcialmente** | Auditar e conectar ao estado visual, se ainda faltar.
+| Interface de configurações que esconde atalhos | 1000112964 | Não foi localizado como requisito consolidado nos módulos atuais. | **Ausente ou não confirmado** | Não copiar sem necessidade; avaliar como preferências de layout.
+
+## 3. Limitações da análise dos vídeos
+
+- Os vídeos foram analisados integralmente por ferramenta de visão/áudio, mas a ferramenta não fornece transcrição literal nem prova de implementação interna.
+- Alguns vídeos não possuem áudio ou têm música de fundo; nesses casos, efeitos e latência foram marcados como não confirmáveis.
+- O vídeo `Screenrecorder-2026-10-28-23-45-10-897.mp4` mostra principalmente chat/preview/publicação e não demonstra o motor musical; não será usado como evidência de áudio.
+- Não há dispositivo Android/MIDI físico conectado nesta sessão. Nenhuma afirmação de latência, RAM, CPU, OTG ou estabilidade prolongada em Android será tratada como aprovada.
+
+## 4. Prioridade de implementação após a matriz
+
+1. **P0 — Áudio e ciclo de vida:** transições de preset, Stop, troca Wave-3/SF2/Loopfyli/Station e ausência de vozes presas.
+2. **P0 — Wave-3:** prova de impacto real dos presets Bright Saw, Soft Square e Warm Triangle e dos controles ativos por timbre.
+3. **P1 — Station Pads:** validar edição individual, kits, samples, FX e parada/retrigger.
+4. **P1 — Loopfyli:** consolidar edição de eventos, pattern/track/preset isolation, playhead e gravação; documentar piano roll/automação ausentes.
+5. **P1 — Integração e persistência:** round-trip de presets, sets, reload e troca de módulos.
+6. **P2 — Refinamento visual:** somente depois dos fluxos funcionais, melhorar hierarquia e responsividade mantendo o neon verde próprio do Martt Stage Keys.
+
+## 5. Estado de implementação desta matriz
+
+Após a matriz, foi aplicada a primeira correção P0 no checkpoint de trabalho:
+
+- `engine/src/main.ts`: introduzido `panicPerformanceAudio()` para limpar de forma idempotente SF2, Wave-3 por parte, Station Pads, timers/sintetizadores temporários do Loopfyli, roteamento lógico, sustain e destaques do teclado antes de carregar ou importar um preset.
+- Troca manual de timbre: o Wave-3 da parte também é limpo antes do carregamento assíncrono do novo instrumento, evitando sobreposição entre motores separados.
+- Validação automatizada: `pnpm check` aprovado; `pnpm test` aprovado com **89 testes aprovados e 1 ignorado**; `pnpm engine:build` aprovado; `git diff --check` aprovado.
+
+Isso corrige o ciclo de vida lógico observado no código, mas não prova latência, ruído, RAM, CPU ou estabilidade prolongada em Android. Os relatórios `.md` gerados automaticamente durante a análise de vídeo são evidência de trabalho temporária e não devem ser incluídos no bundle do aplicativo.

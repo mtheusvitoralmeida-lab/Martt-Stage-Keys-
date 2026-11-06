@@ -186,6 +186,23 @@ let midiStatus: { available: boolean; error: string | null; sysex: boolean } = {
 let loopRecordOrigin = 0;
 const loopRecordedActive = new Map<string, Array<{ index: number; eventIndex: number; started: number; patternId: string; trackId: string }>>();
 
+/** Interrompe a performance antes de trocar o estado que a dirige. */
+function panicPerformanceAudio(): void {
+  // Cada módulo possui sua própria política de release/timer. Centralizar a
+  // transição evita que uma cauda antiga sobreviva ao novo preset ou que um
+  // Note Off atrasado atinja a parte recém-carregada.
+  engine.panic();
+  stagePads.panic();
+  for (const synth of wave3ByPart.values()) synth.allNotesOff();
+  stopLoopAudio();
+  loopClock.reset();
+  activeRouting.clear();
+  activeNotes.clear();
+  sustainOn = false;
+  store.patchUi({ chord: identifyChord([]), loopStep: -1 });
+  keyboard.clearHighlights();
+}
+
 function recordingTrack(state: AppState, patternId: string | null, trackId: string | null): { patternId: string; track: LoopTrack } | null {
   const patterns = patternId ? state.liveLoops.patterns.filter((pattern) => pattern.id === patternId) : state.liveLoops.patterns;
   for (const pattern of patterns) {
@@ -839,6 +856,9 @@ async function assignInstrumentToPart(part: PartId, itemId: string): Promise<voi
   const generation = ++presetLoadGeneration;
   const item = library.get(itemId);
   if (!item) return;
+  // O SF2 libera suas vozes ao trocar o instrumento; o Wave-3 é um motor
+  // separado e precisa ser limpo explicitamente para a mesma parte.
+  wave3For(part).allNotesOff();
   busy(`CARREGANDO ${item.name}…`);
   const inst = await library.ensure(itemId, (msg) => busy(msg));
   if (generation !== presetLoadGeneration) return;
@@ -872,6 +892,7 @@ function loadPreset(id: string): void {
   const preset = findPreset(id);
   if (!preset) return;
   if (!preset.factory) lastSavedPresetId = preset.id;
+  panicPerformanceAudio();
   const loaded = JSON.parse(JSON.stringify(preset)) as PresetData;
   const firstTone = loaded.parts.find((part) => part.instrumentId);
   store.replacePreset(loaded);
@@ -1055,6 +1076,7 @@ async function importPresetFile(): Promise<void> {
   try {
     const text = new TextDecoder().decode(file.bytes);
     const preset = importPreset(text);
+    panicPerformanceAudio();
     saveUserPreset(preset);
     store.replacePreset(preset);
     activatePresetLiveLoops(preset);
