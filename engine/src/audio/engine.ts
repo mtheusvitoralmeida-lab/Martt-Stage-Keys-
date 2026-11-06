@@ -673,6 +673,16 @@ export class MarttEngine {
     }
   }
 
+  /** Interrompe somente uma parte, preservando instrumentos e outras partes. */
+  stopPart(part: PartId, fade = 0.04): void {
+    const p = this.parts.get(part);
+    if (!p) return;
+    for (const voice of [...p.voices]) this.killVoice(voice, fade);
+    p.voices.length = 0;
+    p.lastPitch = null;
+    p.sustain = false;
+  }
+
   private releaseVoice(p: PartRuntime, v: VoiceHandle): void {
     if (v.releaseAt !== null) return;
     const rel = Math.max(0.02, p.releaseOverride ?? v.zone.release);

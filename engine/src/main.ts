@@ -891,6 +891,7 @@ async function assignInstrumentToPart(part: PartId, itemId: string): Promise<voi
   if (!item) return;
   // O SF2 libera suas vozes ao trocar o instrumento; o Wave-3 é um motor
   // separado e precisa ser limpo explicitamente para a mesma parte.
+  engine.stopPart(part, 0.035);
   wave3For(part).allNotesOff();
   busy(`CARREGANDO ${item.name}…`);
   const inst = await library.ensure(itemId, (msg) => busy(msg));
