@@ -108,9 +108,10 @@ export function buildLoopfyliPanel(deps: LoopfyliPanelDeps): Panel {
   el.appendChild(patternHead);
 
   const grid = h("div", "loop-grid");
+  const pianoRoll = h("div", "loop-piano-roll");
   const inspector = h("div", "loop-event-inspector");
   const mixer = h("div", "loop-mixer");
-  el.append(grid, inspector, mixer);
+  el.append(grid, pianoRoll, inspector, mixer);
   el.appendChild(h("div", "loopfyli-hint", "Células criam eventos reais. Use DUPLICAR/EXCLUIR para organizar patterns e tracks; alterações são persistidas no preset ativo."));
 
   let selectedPatternId = "";
@@ -176,6 +177,34 @@ export function buildLoopfyliPanel(deps: LoopfyliPanelDeps): Panel {
         }); cell.style.setProperty("--track-color", track.color); row.appendChild(cell);
       }
       grid.appendChild(row);
+    }
+    clear(pianoRoll);
+    const rollTitle = h("div", "loop-section-label", "PIANO ROLL · C3–B4 · CLIQUE PARA CRIAR OU EDITAR NOTAS");
+    pianoRoll.appendChild(rollTitle);
+    const noteNames = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"];
+    const melodicTrack = pattern.tracks.find((track) => track.id === selectedTrackId && track.mode === "note") ?? pattern.tracks.find((track) => track.mode === "note");
+    if (melodicTrack) {
+      for (let midi = 71; midi >= 48; midi--) {
+        const row = h("div", "loop-roll-row");
+        const octave = Math.floor(midi / 12) - 1;
+        row.appendChild(h("span", "loop-roll-note", `${noteNames[midi % 12]}${octave}`));
+        for (let column = 0; column < columns; column++) {
+          const eventStep = s.quantize === "1/32" ? column * 0.5 : column;
+          const event = melodicTrack.events.find((candidate) => candidate.kind === "note" && Math.abs(candidate.step - eventStep) < 0.001 && candidate.note === midi);
+          const cell = btn(event?.enabled ? "●" : "", `loop-roll-cell ${event?.enabled ? "on" : ""}`, () => {
+            selectedPatternId = pattern.id; selectedTrackId = melodicTrack.id; selectedStep = eventStep;
+            deps.update((next) => {
+              const target = next.patterns.find((candidate) => candidate.id === pattern.id)?.tracks.find((candidate) => candidate.id === melodicTrack.id);
+              if (!target) return;
+              const existing = target.events.find((candidate) => candidate.kind === "note" && Math.abs(candidate.step - eventStep) < 0.001);
+              if (existing) { existing.note = midi; existing.enabled = !existing.enabled; }
+              else target.events.push({ step: eventStep, kind: "note", note: midi, durationSteps: s.quantize === "1/32" ? 0.5 : 1, gate: 0.9, enabled: true, velocity: 0.9, part: state.ui.activePart });
+            });
+          });
+          row.appendChild(cell);
+        }
+        pianoRoll.appendChild(row);
+      }
     }
     clear(inspector);
     const selectedTrack = pattern.tracks.find((x) => x.id === selectedTrackId);

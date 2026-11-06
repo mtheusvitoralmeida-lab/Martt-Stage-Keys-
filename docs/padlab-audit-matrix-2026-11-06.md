@@ -92,3 +92,11 @@ Foram adicionados testes de round-trip de swing/compasso/automação e teste det
 Foi corrigido um desvio concreto do Loopfyli: o relógio compartilhado calculava o módulo dos eventos 1/32 usando `track.length * 2`, embora `musicalStep` já estivesse na unidade musical da track. Isso fazia a track durar o dobro na reprodução e quebrava o retrigger no início esperado do ciclo. O módulo agora usa `track.length`; o playhead visual usa a mesma regra.
 
 Foi adicionada regressão que reproduz uma nota no passo 0 e confirma o segundo disparo no passo musical 16 durante uma track de 16 passos em 1/32. Esta etapa altera o motor e o painel, não apenas a aparência. Validação concluída: `pnpm check` aprovado; `pnpm test` com **94 testes aprovados e 1 ignorado**; `pnpm engine:build` aprovado; `git diff --check` aprovado. A validação física Android e a inspeção visual no Preview continuam pendentes.
+
+## 9. Implementação — Piano Roll funcional do Loopfyli
+
+Foi adicionado um Piano Roll visual independente do step grid existente. A grade cobre as notas C3–B4, respeita as colunas 1/16 e 1/32 e permite clicar em uma posição temporal e altura para criar uma nota melódica real no track. Ao clicar em uma célula de nota existente, o evento é selecionado/alternado e continua editável pelo inspector; o evento criado preserva velocity, gate, duração, parte Wave-3 e persistência já existentes.
+
+A implementação reutiliza o mesmo `LoopEvent`, relógio, quantização, mixer, automação e Undo/Redo. Não foi criado um segundo sequenciador nem áudio simulado. O step grid anterior permanece disponível para bateria e edição rápida.
+
+Validação: `pnpm check` aprovado; `pnpm test` com **94 testes aprovados e 1 ignorado**; `pnpm engine:build` aprovado; `git diff --check` aprovado. A confirmação visual no Preview e a confirmação de resposta sonora dependem de interação no navegador; Android físico/MIDI OTG continuam pendentes.
