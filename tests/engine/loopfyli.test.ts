@@ -87,6 +87,19 @@ describe("Loopfyli — Live Loops compartilhado", () => {
     expect(steps).toContain(0.5);
   });
 
+  it("reinicia uma track 1/32 no comprimento musical da track, não no dobro", () => {
+    const state = createDefaultLiveLoops();
+    state.playing = true;
+    state.bpm = 60;
+    state.quantize = "1/32";
+    state.patterns[0].tracks[0].events.push({ step: 0, kind: "note", note: 60, enabled: true, velocity: 1 });
+    const emitted: number[] = [];
+    const clock = new SharedLoopClock((event) => { if (event.trackId) emitted.push(event.step); });
+    clock.tick(state, 0);
+    for (let i = 1; i <= 32; i++) clock.tick(state, i * 0.125);
+    expect(emitted.filter((step) => step === 0 || step === 16)).toEqual([0, 16]);
+  });
+
   it("faz round-trip seguro de pattern, scene e mixer", () => {
     const source = createDefaultLiveLoops();
     source.patterns[0].tracks[0].events.push({ step: 0, kind: "note", enabled: true, velocity: 0.8, note: 60 });

@@ -347,7 +347,10 @@ export class SharedLoopClock {
       for (const patternId of scene?.patternIds ?? []) {
         const pattern = state.patterns.find((candidate) => candidate.id === patternId);
         for (const track of pattern?.tracks ?? []) {
-          const loopLength = track.length * factor;
+          // `musicalStep` já está na unidade da track (passos de 1/16),
+          // inclusive quando a grade é 1/32. Multiplicar por `factor` aqui
+          // dobraria indevidamente a duração e quebraria o retrigger do loop.
+          const loopLength = track.length;
           const eventStep = musicalStep % loopLength;
           const event = track.events.find((candidate) => candidate.enabled && Math.abs(candidate.step - eventStep) < 0.001);
           if (event && track.enabled && !track.muted && (!hasSolo || track.solo)) {

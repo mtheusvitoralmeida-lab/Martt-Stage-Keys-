@@ -168,7 +168,7 @@ export function buildLoopfyliPanel(deps: LoopfyliPanelDeps): Panel {
       for (let step = 0; step < columns; step++) {
         const eventStep = s.quantize === "1/32" ? step * 0.5 : step;
         const event = track.events.find((e) => Math.abs(e.step - eventStep) < 0.001);
-        const isPlayhead = state.ui.loopStep >= 0 && state.ui.loopStep % (track.length * (s.quantize === "1/32" ? 2 : 1)) === eventStep;
+        const isPlayhead = state.ui.loopStep >= 0 && state.ui.loopStep % track.length === eventStep;
         const cell = btn("", `loop-cell ${event?.enabled ? "on" : ""} ${event?.kind === "note" ? "melodic" : ""} ${isPlayhead ? "playhead" : ""}`, () => {
           selectedPatternId = pattern.id; selectedTrackId = track.id; selectedStep = eventStep;
           if (event) refreshFromCurrent();
