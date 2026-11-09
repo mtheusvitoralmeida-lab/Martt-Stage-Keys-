@@ -185,3 +185,12 @@ Correção aplicada: `musicalSyncGeneration` invalida a execução inteira sempr
 Regressão determinística adicionada em `tests/engine/station-controller.test.ts`: cria carregamentos pendentes para B e C, seleciona B e C antes da conclusão, resolve B primeiro e confirma que B não é aplicado; depois resolve C e confirma que C é o estado final. O teste passa.
 
 Validação: teste isolado aprovado; `pnpm check` aprovado. A suíte completa, build e `git diff --check` serão executados antes do checkpoint. A reprodução em Android físico, MIDI OTG, latência e avaliação auditiva permanecem pendentes.
+
+## 20. Fase 10 — inicialização concorrente do engine de áudio
+Na auditoria do ciclo de vida foi reproduzida uma condição de corrida em `MarttEngine.start()`: chamadas simultâneas podiam observar `started === false` enquanto `loadMeterWorklet()` ainda aguardava. Isso permitia que mais de uma chamada criasse medidor/limitador e conectasse nós ao mesmo destino. O problema não criava outro `AudioContext`, mas podia duplicar a cadeia final de medição/limitação.
+
+Correção aplicada em `engine/src/audio/engine.ts`: `start()` agora compartilha um `startPromise` durante o boot e delega a inicialização real para `startInternal()`. Chamadas concorrentes aguardam a mesma operação; falhas limpam a promessa para permitir uma tentativa posterior. O AudioWorklet, o fallback limiter, a recuperação do contexto e a lógica de visibilidade foram preservados.
+
+Regressão determinística adicionada em `tests/engine/engine-lifecycle.test.ts`: um boot pendente recebe duas chamadas simultâneas e confirma uma única execução; depois de concluído, uma nova chamada inicia outra operação normalmente.
+
+Validação: teste isolado aprovado; `pnpm check` aprovado. Ainda pendem teste com AudioContext real, suspensão/retomada no Android, estabilidade prolongada e audição física.

@@ -110,6 +110,8 @@ export class MarttEngine {
   private bufferCache = new WeakMap<PcmBuffer, AudioBuffer>();
   private meterFrame: MeterFrame = { peak: [0, 0], rms: [0, 0], gr: 1 };
   private started = false;
+  /** compartilha o boot em andamento para não criar medidores/limitadores duplicados */
+  private startPromise: Promise<{ worklet: boolean; sampleRate: number; latency: number }> | null = null;
   private modulationValue = 0;
 
   masterVolumeDb = 0;
@@ -266,6 +268,17 @@ export class MarttEngine {
 
   /** Inicializa o AudioWorklet (com fallback real) e retoma o contexto. */
   async start(): Promise<{ worklet: boolean; sampleRate: number; latency: number }> {
+    if (this.startPromise) return this.startPromise;
+    const promise = this.startInternal();
+    this.startPromise = promise;
+    try {
+      return await promise;
+    } finally {
+      if (this.startPromise === promise) this.startPromise = null;
+    }
+  }
+
+  private async startInternal(): Promise<{ worklet: boolean; sampleRate: number; latency: number }> {
     const ctx = this.ctx;
     this.armLifecycleResume();
     let worklet = false;
