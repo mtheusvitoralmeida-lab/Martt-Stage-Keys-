@@ -147,6 +147,8 @@ export class StationController {
   private layerGeneration = Array.from({ length: MAX_LAYERS }, () => 0);
   /** invalida uma sincronização inteira quando outra troca de banco começa */
   private musicalSyncGeneration = 0;
+  /** evita que uma carga assíncrona de Drum Bank antigo altere o banco atual */
+  private drumSampleLoadGeneration = 0;
   /** blocos presos por toque (HOLD) → evita soltar bloco segurado por outro dedo/MIDI */
   private holdCount = new Map<number, number>();
 
@@ -800,7 +802,9 @@ export class StationController {
 
   /** Recarrega do IndexedDB e pré-decodifica os MP3 dos blocos. */
   async loadDrumSamples(): Promise<void> {
+    const loadGeneration = ++this.drumSampleLoadGeneration;
     for (const pad of this.state.drums.pads) {
+      if (loadGeneration !== this.drumSampleLoadGeneration) return;
       if (pad.source.kind !== "sample") continue;
       if (this.o.pads.hasSample(pad.source.sampleId)) {
         this.runtime.missingSamples.delete(pad.id);
@@ -808,15 +812,18 @@ export class StationController {
       }
       try {
         const bytes = await idbGet(`drum:${pad.source.sampleId}`);
+        if (loadGeneration !== this.drumSampleLoadGeneration) return;
         if (!bytes) throw new Error("ausente");
         const decoded = await this.o.pads.decodeSample(bytes);
+        if (loadGeneration !== this.drumSampleLoadGeneration) return;
         this.o.pads.registerSample(pad.source.sampleId, decoded.buffer);
         this.runtime.missingSamples.delete(pad.id);
       } catch {
+        if (loadGeneration !== this.drumSampleLoadGeneration) return;
         this.runtime.missingSamples.add(pad.id);
       }
     }
-    this.notify();
+    if (loadGeneration === this.drumSampleLoadGeneration) this.notify();
   }
 
   /* ============================================================ clock */

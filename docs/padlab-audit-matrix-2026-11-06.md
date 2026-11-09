@@ -201,3 +201,12 @@ O estado real foi conferido contra o checkpoint `84b9830`: branch `main`, códig
 Foi acrescentada a cobertura que faltava para falha e retry: quando o boot rejeita, a promessa em andamento é liberada pelo `finally`; uma chamada posterior executa uma nova tentativa. O teste também preserva a cobertura de chamadas simultâneas compartilhando um único boot.
 
 Resultado da confirmação: nenhuma nova alteração no motor foi necessária nesta auditoria. A Fase 10 está confirmada no ambiente automatizado, com limitações físicas explicitamente registradas. Não foram realizados testes no Redmi Note 13, Android físico, suspensão/retomada real de WebView, MIDI OTG, latência física, reprodução prolongada ou avaliação auditiva.
+
+## 21. Fase 11 — corrida no carregamento de samples dos Drum Banks
+Na auditoria do Station Pads foi reproduzido um problema no caminho assíncrono de `loadDrumSamples()`. A troca de banco interrompia os sons, mas não invalidava a decodificação pendente: o carregamento do banco anterior podia terminar depois, registrar seu buffer e atualizar `missingSamples` enquanto outro banco já estava ativo. Isso não alterava o áudio do pad atual diretamente, mas podia reter samples antigos e exibir estado de carregamento incorreto.
+
+Correção aplicada em `engine/src/station/controller.ts`: `drumSampleLoadGeneration` invalida uma carga anterior quando uma nova carga começa. A geração é verificada antes de cada pad, após `idbGet`, após `decodeSample`, no tratamento de erro e antes da notificação final. Nenhum AudioContext, cache paralelo, scheduler ou cadeia de FX foi criado.
+
+Regressão determinística adicionada em `tests/engine/station-samples.test.ts`: mantém o sample A suspenso durante a troca para o banco B, resolve A depois da nova carga iniciar e confirma que A não é registrado; B é decodificado e registrado normalmente.
+
+Validação parcial da Fase 11: teste de corrida isolado e `pnpm check` aprovados. A auditoria completa de Musical Pads, 48 Drum Pads, editor, Pad Mix, sets, MIDI físico e áudio Android ainda está em andamento; não declarar a fase concluída antes da suíte completa e das lacunas restantes.
