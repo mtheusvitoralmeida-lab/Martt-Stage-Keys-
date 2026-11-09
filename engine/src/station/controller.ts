@@ -145,6 +145,8 @@ export class StationController {
   private readonly stationCache = new Map<string, Promise<InstrumentDef>>();
   private persistTimer: number | null = null;
   private layerGeneration = Array.from({ length: MAX_LAYERS }, () => 0);
+  /** invalida uma sincronização inteira quando outra troca de banco começa */
+  private musicalSyncGeneration = 0;
   /** blocos presos por toque (HOLD) → evita soltar bloco segurado por outro dedo/MIDI */
   private holdCount = new Map<number, number>();
 
@@ -322,9 +324,11 @@ export class StationController {
   }
 
   private async syncLayers(): Promise<void> {
+    const syncGeneration = ++this.musicalSyncGeneration;
     const layers = this.state.musical.layers;
     const p = this.o.pads;
     for (let i = 0; i < MAX_LAYERS; i++) {
+      if (syncGeneration !== this.musicalSyncGeneration) return;
       const layer = layers[i];
       if (!layer) {
         p.clearLayer(i);
@@ -335,6 +339,7 @@ export class StationController {
       p.setLayerMix(i, layer.volume, layer.on, layer.octaveShift);
       if (p.layerInstrumentId(i) === layer.timbreId && !this.runtime.layerMissing[i]) continue;
       await this.loadLayer(i, layer.timbreId);
+      if (syncGeneration !== this.musicalSyncGeneration) return;
     }
   }
 

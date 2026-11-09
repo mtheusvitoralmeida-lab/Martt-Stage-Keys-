@@ -176,3 +176,12 @@ Foi encontrada uma inconsistência reproduzível em `StationController.selectMus
 Foi criado o contrato interno `applyMusicalRuntime()` e ele agora é usado tanto no boot/recall (`applyAll()`) quanto na troca de banco. A troca continua desligando as notas ativas antes de carregar as novas camadas, mas agora reaplica imediatamente todos os parâmetros musicais do banco selecionado. Não foi criada uma segunda representação de estado.
 
 Validação: `pnpm check` aprovado; `pnpm test` com 94 testes aprovados e 1 ignorado; `pnpm engine:build` aprovado; `git diff --check` aprovado. A validação de audição no navegador/Android ainda depende de reprodução real com dispositivo ou saída de áudio disponível.
+
+## 19. Fase 9 — corrida em trocas rápidas de bancos Musical
+O checkpoint `4ba382a` já reaplicava corretamente os parâmetros do banco selecionado, mas a auditoria assíncrona encontrou uma condição de corrida em `syncLayers()`. A geração existente por camada protegia `loadLayer()`, porém não invalidava a sincronização inteira. Uma sincronização antiga podia retomar depois de A → B → C e executar `setLayerMix()` ou `clearLayer()` usando o snapshot do banco anterior.
+
+Correção aplicada: `musicalSyncGeneration` invalida a execução inteira sempre que uma nova sincronização começa. A sincronização verifica a geração antes de cada camada e depois de cada carregamento assíncrono; operações antigas deixam de alterar o engine atual. A proteção por camada foi preservada e não foram adicionados timers ou uma segunda engine.
+
+Regressão determinística adicionada em `tests/engine/station-controller.test.ts`: cria carregamentos pendentes para B e C, seleciona B e C antes da conclusão, resolve B primeiro e confirma que B não é aplicado; depois resolve C e confirma que C é o estado final. O teste passa.
+
+Validação: teste isolado aprovado; `pnpm check` aprovado. A suíte completa, build e `git diff --check` serão executados antes do checkpoint. A reprodução em Android físico, MIDI OTG, latência e avaliação auditiva permanecem pendentes.
