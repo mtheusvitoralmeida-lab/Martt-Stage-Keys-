@@ -26,4 +26,15 @@ describe("MarttEngine — ciclo de inicialização", () => {
     resolveBoot(result);
     await expect(third).resolves.toEqual(result);
   });
+
+  it("limpa o boot rejeitado e permite tentar novamente", async () => {
+    const engine = Object.create(MarttEngine.prototype) as any;
+    const failure = Promise.reject(new Error("AudioWorklet indisponível"));
+    const success = Promise.resolve({ worklet: false, sampleRate: 44100, latency: 18 });
+    engine.startInternal = vi.fn().mockReturnValueOnce(failure).mockReturnValueOnce(success);
+
+    await expect(engine.start()).rejects.toThrow("AudioWorklet indisponível");
+    await expect(engine.start()).resolves.toEqual({ worklet: false, sampleRate: 44100, latency: 18 });
+    expect(engine.startInternal).toHaveBeenCalledTimes(2);
+  });
 });

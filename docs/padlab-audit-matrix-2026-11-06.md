@@ -194,3 +194,10 @@ Correção aplicada em `engine/src/audio/engine.ts`: `start()` agora compartilha
 Regressão determinística adicionada em `tests/engine/engine-lifecycle.test.ts`: um boot pendente recebe duas chamadas simultâneas e confirma uma única execução; depois de concluído, uma nova chamada inicia outra operação normalmente.
 
 Validação: teste isolado aprovado; `pnpm check` aprovado. Ainda pendem teste com AudioContext real, suspensão/retomada no Android, estabilidade prolongada e audição física.
+
+### Confirmação da Fase 10 — auditoria pós-checkpoint
+O estado real foi conferido contra o checkpoint `84b9830`: branch `main`, código local e `origin/main` estavam sincronizados antes desta extensão de teste. `startPromise` e `startInternal()` permanecem presentes, e a proteção de `musicalSyncGeneration` da etapa anterior foi preservada.
+
+Foi acrescentada a cobertura que faltava para falha e retry: quando o boot rejeita, a promessa em andamento é liberada pelo `finally`; uma chamada posterior executa uma nova tentativa. O teste também preserva a cobertura de chamadas simultâneas compartilhando um único boot.
+
+Resultado da confirmação: nenhuma nova alteração no motor foi necessária nesta auditoria. A Fase 10 está confirmada no ambiente automatizado, com limitações físicas explicitamente registradas. Não foram realizados testes no Redmi Note 13, Android físico, suspensão/retomada real de WebView, MIDI OTG, latência física, reprodução prolongada ou avaliação auditiva.
