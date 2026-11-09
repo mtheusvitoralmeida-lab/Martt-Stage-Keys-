@@ -1164,11 +1164,16 @@ export function buildStagePadsPanel(deps: StagePadsPanelDeps): Panel {
       body.appendChild(look);
 
       const mix = section("Volume e tom");
+      // O editor precisa responder como uma mesa de performance: mudanças
+      // sonoras no rascunho devem ser audíveis antes da confirmação.
+      const previewEdited = (): void => {
+        station.previewDraft(draft);
+      };
       mix.append(
-        slider({ label: "Volume", min: 0, max: 1, step: 0.01, value: draft.volume, format: pct, onInput: (v) => (draft.volume = v) }).el,
-        slider({ label: "Afinação", min: -12, max: 12, step: 1, value: draft.pitch, format: (v) => `${v > 0 ? "+" : ""}${v} st`, onInput: (v) => (draft.pitch = v) }).el,
-        slider({ label: "Brilho", min: 0, max: 1, step: 0.01, value: draft.tone, format: pct, onInput: (v) => (draft.tone = v) }).el,
-        slider({ label: "Reverb individual", min: 0, max: 1, step: 0.01, value: draft.reverb, format: pct, onInput: (v) => (draft.reverb = v) }).el,
+        slider({ label: "Volume", min: 0, max: 1, step: 0.01, value: draft.volume, format: pct, onInput: (v) => { draft.volume = v; previewEdited(); } }).el,
+        slider({ label: "Afinação", min: -12, max: 12, step: 1, value: draft.pitch, format: (v) => `${v > 0 ? "+" : ""}${v} st`, onInput: (v) => { draft.pitch = v; previewEdited(); } }).el,
+        slider({ label: "Brilho", min: 0, max: 1, step: 0.01, value: draft.tone, format: pct, onInput: (v) => { draft.tone = v; previewEdited(); } }).el,
+        slider({ label: "Reverb individual", min: 0, max: 1, step: 0.01, value: draft.reverb, format: pct, onInput: (v) => { draft.reverb = v; previewEdited(); } }).el,
       );
       const effectSel = h("select", "st-select st-wide") as HTMLSelectElement;
       for (const [value, label] of [["none", "Sem efeito"], ["reverb", "Reverb"], ["delay", "Delay"], ["filter", "Filtro"], ["chorus", "Chorus"], ["phaser", "Phaser"], ["compressor", "Compressor"]] as const) {
@@ -1184,7 +1189,7 @@ export function buildStagePadsPanel(deps: StagePadsPanelDeps): Panel {
       });
       mix.appendChild(h("div", "st-mini-label", "Efeito exclusivo deste pad"));
       mix.appendChild(effectSel);
-      mix.appendChild(slider({ label: "Intensidade do efeito", min: 0, max: 1, step: 0.01, value: draft.effectAmount, format: pct, onInput: (v) => (draft.effectAmount = v) }).el);
+      mix.appendChild(slider({ label: "Intensidade do efeito", min: 0, max: 1, step: 0.01, value: draft.effectAmount, format: pct, onInput: (v) => { draft.effectAmount = v; previewEdited(); } }).el);
       mix.appendChild(h("div", "st-mini-label", "Usar no loop rítmico como"));
       const none = document.createElement("option");
       none.value = "";

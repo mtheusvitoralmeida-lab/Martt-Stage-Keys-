@@ -446,9 +446,10 @@ export class StagePadsEngine {
   }
 
   /** Dispara um Drum Pad. Retorna false se o bloco não tiver som carregado. */
-  triggerPad(slot: DrumPadSlot, velocity = 1, time = this.ctx.currentTime, destination?: AudioNode): boolean {
+  triggerPad(slot: DrumPadSlot, velocity = 1, time = this.ctx.currentTime, destination?: AudioNode, preview = false): boolean {
     const buffer = this.bufferFor(slot);
     if (!buffer) return false;
+    if (preview) this.stopDrumPreview();
     const when = Math.max(time, this.ctx.currentTime);
     const role = slot.role ?? (slot.source.kind === "factory" ? slot.source.sound : null);
     if (role === "hat" && this.openHat) {
@@ -459,6 +460,7 @@ export class StagePadsEngine {
     const baseReverb = slot.effect === "none" || slot.effect === "reverb" ? slot.reverb : 0;
     const output = destination ?? this.drumBus;
     const voice = this.playBuffer(buffer, slot.volume * Math.max(0.05, Math.min(1, velocity)), slot.pitch, slot.tone, when, slot.effect === "reverb" ? Math.max(baseReverb, amount) : baseReverb, output);
+    if (preview) this.previewVoice = voice;
     if (slot.effect !== "none" && slot.effect !== "reverb" && amount > 0.001) {
       const fx = new EffectsChain(this.ctx);
       fx.setReverb({ on: false, mix: 0, size: 0.4, decay: 0.5, damp: 0.4 });
@@ -479,6 +481,11 @@ export class StagePadsEngine {
     if (delayMs > 4) window.setTimeout(emit, delayMs);
     else emit();
     return true;
+  }
+
+  /** Pré-escuta um bloco completo, incluindo FX exclusivos, sem alterar o estado persistido. */
+  previewPad(slot: DrumPadSlot): boolean {
+    return this.triggerPad(slot, 1, this.ctx.currentTime, undefined, true);
   }
 
   /** Pré-escuta de um áudio antes de associá-lo a um bloco. */

@@ -155,3 +155,10 @@ Foi aplicado um passe visual incremental em `engine/src/styles.css`, sem alterar
 - Foram adicionados ajustes responsivos para retrato e landscape, sem criar botões ou comportamentos decorativos.
 
 Validação: `pnpm check` aprovado; `pnpm test` com 94 testes aprovados e 1 ignorado; `pnpm engine:build` aprovado; `git diff --check` aprovado; prévia local HTTP 200. Esta etapa é visual e foi validada por inspeção de código, build e carregamento do bundle; Android físico, MIDI OTG e percepção visual em todos os modelos de tela permanecem pendentes.
+
+## 16. Remodelagem funcional — pré-escuta real do editor de Drum Pads
+Foi corrigida uma diferença funcional no fluxo de edição do Station Pads: os sliders de Volume, Afinação, Brilho, Reverb individual e Intensidade do efeito atualizavam apenas o rascunho e não eram audíveis até salvar. O editor agora dispara uma pré-escuta real a cada alteração, usando a mesma cadeia `triggerPad` do Drum Pad salvo. Isso faz com que volume, pitch, filtro de tone, reverb, delay, chorus, phaser e compressor tenham impacto imediato antes da confirmação.
+
+Para evitar uma segunda implementação de áudio, `StagePadsEngine.previewPad()` reutiliza `triggerPad()` e mantém somente uma voz de pré-escuta ativa, interrompendo a anterior com fade curto. A fonte pendente importada também é convertida em um slot temporário para receber os mesmos FX. A persistência continua ocorrendo somente em `Confirmar`, e o cancelamento fecha a pré-escuta sem gravar alterações.
+
+Validação desta etapa: `pnpm check` aprovado; `pnpm test` com 94 testes aprovados e 1 ignorado; `pnpm engine:build` aprovado; `git diff --check` aprovado. A cadeia foi verificada por código e build; não há declaração de audição humana, latência Android ou MIDI físico nesta sessão.

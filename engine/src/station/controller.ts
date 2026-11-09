@@ -672,18 +672,29 @@ export class StationController {
 
   previewDraft(draft: DrumPadDraft): void {
     this.audio();
-    let buffer: AudioBuffer | null = null;
-    if (draft.pending) buffer = draft.pending.buffer;
-    else if (draft.source.kind === "factory") buffer = this.o.pads.factoryBuffer(draft.source.sound);
-    else if (draft.source.kind === "sample") {
-      const slot: DrumPadSlot = { id: draft.id ?? "preview", name: draft.name, color: draft.color, volume: draft.volume, pitch: draft.pitch, tone: draft.tone, reverb: draft.reverb, effect: draft.effect, effectAmount: draft.effectAmount, source: draft.source, role: draft.role, midiNote: null };
-      if (this.o.pads.triggerPad(slot)) return;
-    }
-    if (!buffer) {
+    const source = draft.pending
+      ? { kind: "sample" as const, sampleId: draft.pending.sampleId, fileName: draft.pending.fileName, duration: draft.pending.duration }
+      : draft.source;
+    if (source.kind === "empty") {
       this.o.toast("ESCOLHA UM SOM OU IMPORTE UM MP3 PARA PRÉ-ESCUTAR");
       return;
     }
-    this.o.pads.previewBuffer(buffer, draft.volume, draft.pitch, draft.tone);
+    if (draft.pending) this.o.pads.registerSample(draft.pending.sampleId, draft.pending.buffer);
+    const slot: DrumPadSlot = {
+      id: draft.id ?? "preview",
+      name: draft.name,
+      color: draft.color,
+      volume: draft.volume,
+      pitch: draft.pitch,
+      tone: draft.tone,
+      reverb: draft.reverb,
+      effect: draft.effect,
+      effectAmount: draft.effectAmount,
+      source,
+      role: draft.role,
+      midiNote: null,
+    };
+    if (!this.o.pads.previewPad(slot)) this.o.toast("O áudio deste bloco não está disponível para pré-escuta");
   }
 
   /** Confirma criação/edição de bloco. Só associa áudio que carregou com sucesso. */
