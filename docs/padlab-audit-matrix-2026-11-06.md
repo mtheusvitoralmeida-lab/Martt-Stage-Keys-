@@ -142,3 +142,16 @@ Foram implementadas duas correções funcionais no painel Loopfyli:
 
 Essas mudanças corrigem duas lacunas de experiência sem criar controles decorativos nem um relógio adicional. A reprodução continua usando o mesmo modelo de eventos e a mesma integração Wave-3/Drum Pads.
 Validação: `pnpm check` aprovado; `pnpm test` com 94 testes aprovados e 1 ignorado; `pnpm engine:build` aprovado; `git diff --check` aprovado. A funcionalidade foi validada por inspeção de código e build; teste de áudio físico Android/MIDI OTG permanece pendente.
+
+## 9. Ajuste visual — rack de performance refinado
+Foi aplicado um passe visual incremental em `engine/src/styles.css`, sem alterar a lógica de áudio ou os contratos de estado:
+
+- Topbar e navegação foram compactadas e receberam estados ativos com maior contraste, bordas neon e leitura de status.
+- O workspace passou a separar visualmente contexto, navegação e controles, com superfícies de rack e sombras mais discretas.
+- A faixa de parte/timbre ativo foi reforçada como console contextual, com indicador lateral verde e nome do instrumento mais legível.
+- Station Pads recebeu hierarquia visual mais clara entre cabeçalho, tabs, bancos, quick controls e pads ativos.
+- Loopfyli recebeu melhor agrupamento visual para transporte, cenas, patterns, grid, Piano Roll e inspector.
+- Wave-3 recebeu maior separação entre cabeçalho, ações, seções e controles focados, preservando a identidade Verde Neon.
+- Foram adicionados ajustes responsivos para retrato e landscape, sem criar botões ou comportamentos decorativos.
+
+Validação: `pnpm check` aprovado; `pnpm test` com 94 testes aprovados e 1 ignorado; `pnpm engine:build` aprovado; `git diff --check` aprovado; prévia local HTTP 200. Esta etapa é visual e foi validada por inspeção de código, build e carregamento do bundle; Android físico, MIDI OTG e percepção visual em todos os modelos de tela permanecem pendentes.

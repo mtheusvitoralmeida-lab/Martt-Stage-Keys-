@@ -3271,3 +3271,185 @@ body.learning .btn {
 .loop-roll-cell { min-height:20px; padding:0; border:1px solid #203827; border-radius:3px; background:#101a11; color:#061006; font-size:9px; }
 .loop-roll-cell:nth-child(3n) { border-left-color:#315d38; }
 .loop-roll-cell.on { background:#39ff14; border-color:#d8ffd8; box-shadow:0 0 8px rgba(57,255,20,.38); }
+
+
+/* ============================================================
+   FASE VISUAL — rack de performance refinado
+   Referência de organização: módulos compactos, estados legíveis e
+   separação clara entre navegação, contexto e controles.
+   ============================================================ */
+:root {
+  --rack-black: #050806;
+  --rack-surface: #0b120e;
+  --rack-surface-2: #101b14;
+  --rack-line: rgba(124,255,155,.19);
+  --rack-line-strong: rgba(124,255,155,.42);
+  --rack-glow: rgba(57,255,20,.22);
+}
+
+.app {
+  background:
+    radial-gradient(80% 38% at 50% -8%, rgba(57,255,20,.12), transparent 62%),
+    linear-gradient(135deg, rgba(28,72,40,.14), transparent 38%),
+    var(--rack-black);
+}
+
+.topbar {
+  min-height: 46px;
+  padding: 7px 12px 7px 14px;
+  border-bottom-color: var(--rack-line);
+  background: linear-gradient(180deg, #121d16 0%, #070d09 100%);
+  box-shadow: 0 5px 18px rgba(0,0,0,.32), inset 0 1px 0 rgba(255,255,255,.06);
+}
+.brand { gap: 9px; }
+.brand-main { color: #f0fff3; font-weight: 800; text-shadow: 0 0 14px rgba(124,255,155,.14); }
+.brand-sub { color: #7cff9b; font-size: 8px; }
+.status-row { gap: 5px; }
+.chip { min-height: 22px; padding: 4px 7px; border-color: rgba(124,255,155,.16); background: #071009; }
+.chip.ok { background: #6ce88a; border-color: #a6ffb7; box-shadow: 0 0 12px var(--rack-glow); }
+
+.tabbar {
+  position: relative;
+  z-index: 5;
+  gap: 5px;
+  padding: 6px 9px;
+  border-bottom-color: var(--rack-line);
+  background: rgba(5,10,7,.96);
+  box-shadow: 0 4px 14px rgba(0,0,0,.24);
+}
+.tab {
+  min-height: 31px;
+  padding: 7px 13px;
+  border-color: rgba(124,255,155,.14);
+  border-radius: 6px;
+  background: linear-gradient(180deg, #111c14, #09100b);
+  color: #8ea895;
+  transition: border-color .14s ease, background .14s ease, color .14s ease, box-shadow .14s ease;
+}
+.tab:hover { border-color: var(--rack-line-strong); color: #d7ffe0; }
+.tab.on {
+  color: #041007;
+  background: linear-gradient(180deg, #9affad 0%, #4dcb70 100%);
+  border-color: #b5ffc2;
+  box-shadow: 0 0 16px var(--rack-glow), inset 0 1px 0 rgba(255,255,255,.42);
+}
+
+.workspace {
+  padding: 11px 12px 16px;
+  background: linear-gradient(180deg, rgba(7,14,9,.26), transparent 32%);
+}
+.panel.visible {
+  gap: 11px;
+  animation: panel-enter-refined 160ms ease-out both;
+}
+@keyframes panel-enter-refined {
+  from { opacity: .72; transform: translateY(4px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+.panel > .section,
+.panel > .panel-card {
+  border-color: var(--rack-line);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.045), 0 8px 22px rgba(0,0,0,.18);
+}
+.section-head { min-height: 30px; align-items: center; }
+.section-title { color: #8dffa4; font-size: 10px; letter-spacing: .17em; }
+
+.quick-presets {
+  margin: 8px 0 10px;
+  padding: 8px;
+  border-color: var(--rack-line-strong);
+  background: linear-gradient(180deg, #122118, #08100a);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.06), 0 8px 18px rgba(0,0,0,.22);
+}
+.quick-presets .section-title { color: #c0ffca; }
+.quick-preset {
+  min-height: 42px;
+  border-color: rgba(124,255,155,.25);
+  background: #0a160d;
+  color: #b7cbbd;
+}
+.quick-preset:hover { border-color: var(--accent); color: #effff2; }
+.quick-preset.on { background: linear-gradient(180deg, #8fff9f, #42c467); color: #041007; }
+
+/* Contexto ativo sempre visível como uma faixa de console, não como texto solto. */
+.tone-active-part {
+  min-height: 46px;
+  padding: 8px 11px;
+  border-color: var(--rack-line-strong);
+  background: linear-gradient(90deg, rgba(57,255,20,.13), rgba(7,18,10,.86) 68%);
+  box-shadow: inset 3px 0 0 #39ff14, 0 5px 15px rgba(0,0,0,.16);
+}
+.tone-active-value { color: #a8ffb4; font-weight: 900; }
+.tone-active-instrument { color: #f0fff3; font-weight: 700; }
+
+/* Station Pads: cabeçalho de módulo, tabs e bancos em camadas mais claras. */
+.panel-station { background: linear-gradient(160deg, #101b2c 0%, #0b1422 44%, #07100b 100%); }
+.st-header {
+  min-height: 86px;
+  padding: 10px 12px;
+  border-color: rgba(124,255,155,.32);
+  background: linear-gradient(135deg, rgba(25,42,67,.96), rgba(8,17,13,.98));
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.08), 0 10px 24px rgba(0,0,0,.26);
+}
+.st-logo { width: 70px; height: 70px; }
+.st-brand-name { color: #eaffef; }
+.st-brand-sub { color: #91b39a; }
+.st-tabs { padding: 3px; border: 1px solid rgba(124,255,155,.18); border-radius: 8px; background: rgba(4,10,7,.58); }
+.st-tab { background: transparent; border-color: transparent; }
+.st-tab.on { box-shadow: 0 0 13px rgba(57,255,20,.22), inset 0 1px 0 rgba(255,255,255,.32); }
+.st-bank-nav, .st-quick { border-color: rgba(124,255,155,.23); background: rgba(5,14,9,.72); }
+.st-bank-btn.on { box-shadow: 0 0 10px rgba(57,255,20,.2); }
+.mpad, .dpad { border-radius: 8px; box-shadow: inset 0 1px rgba(255,255,255,.06), 0 4px 10px rgba(0,0,0,.12); }
+.mpad:hover, .dpad:hover { border-color: #8dffa4; transform: translateY(-1px); }
+.mpad.active, .dpad.hit { box-shadow: 0 0 20px rgba(57,255,90,.44), inset 0 1px rgba(255,255,255,.42); }
+
+/* Loopfyli: transport e edição com leitura por prioridade. */
+.panel-loopfyli { gap: 10px; padding: clamp(10px,1.8vw,18px); background: linear-gradient(155deg,#0d1910,#050805 72%); }
+.loopfyli-header { min-height: 52px; padding: 8px 0 11px; }
+.loopfyli-name { font-size: clamp(24px,3vw,32px); }
+.loopfyli-transport { padding: 5px; border: 1px solid rgba(124,255,155,.18); border-radius: 8px; background: rgba(5,13,8,.58); }
+.loop-btn { min-height: 32px; border-color: rgba(124,255,155,.22); }
+.loop-play { background: rgba(57,255,20,.08); }
+.loop-scenes, .loop-pattern-head, .loop-event-inspector, .loop-mixer {
+  border-color: rgba(124,255,155,.22);
+  background: linear-gradient(180deg, rgba(17,31,19,.92), rgba(7,15,9,.92));
+}
+.loop-scenes, .loop-pattern-head { box-shadow: inset 0 1px rgba(255,255,255,.04); }
+.loop-scene.active { box-shadow: 0 0 12px rgba(57,255,20,.28); }
+.loop-scene.queued { outline: 2px solid #00c853; outline-offset: 1px; }
+.loop-grid, .loop-piano-roll { border-color: rgba(124,255,155,.22); box-shadow: inset 0 1px 0 rgba(255,255,255,.035); }
+.loop-cell.playhead { outline-color: #baffc4; box-shadow: 0 0 14px rgba(186,255,196,.62); }
+.loop-event-inspector { gap: 7px; }
+
+/* Wave-3: controles agrupados como um instrumento, não como uma lista plana. */
+.panel-wave3 { box-shadow: inset 0 1px 0 rgba(255,255,255,.06), 0 14px 34px rgba(0,0,0,.26); }
+.panel-wave3 .wave3-header { padding-bottom: 10px; }
+.panel-wave3 .wave3-actions { gap: 5px; }
+.panel-wave3 .wave3-section { border-radius: 10px; box-shadow: inset 0 1px 0 rgba(255,255,255,.045), 0 7px 15px rgba(0,0,0,.22); }
+.panel-wave3 .wave3-section-title { font-size: 11px; }
+.panel-wave3 .knob:focus-within, .panel-wave3 .knob.dragging { background: rgba(57,255,20,.08); border-color: rgba(57,255,20,.58); }
+
+@media (max-width: 620px) {
+  .topbar { min-height: 42px; padding: 6px 8px; }
+  .brand-main { font-size: 13px; letter-spacing: .09em; }
+  .brand-sub { display: none; }
+  .status-row { gap: 3px; }
+  .chip { font-size: 7px; padding: 3px 5px; }
+  .tabbar { padding: 5px; gap: 3px; }
+  .tab { min-height: 30px; padding: 7px 2px; font-size: 8.5px; letter-spacing: .02em; }
+  .workspace { padding: 7px 7px 12px; }
+  .panel.visible { gap: 8px; }
+  .st-header { min-height: 72px; padding: 7px 8px; }
+  .st-logo { width: 54px; height: 54px; }
+  .st-brand-name { font-size: 14px; }
+  .st-bank-label { flex-basis: 74px; }
+  .loopfyli-header { gap: 8px; }
+  .loopfyli-transport { width: 100%; }
+}
+
+@media (orientation: landscape) and (min-width: 760px) {
+  .topbar { min-height: 42px; }
+  .workspace { padding: 8px 11px 11px; }
+  .tabbar { padding: 5px 9px; }
+  .panel.visible { gap: 9px; }
+}
