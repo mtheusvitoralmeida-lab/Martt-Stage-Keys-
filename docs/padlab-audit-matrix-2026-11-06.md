@@ -222,3 +222,12 @@ Esta etapa tratou os defeitos de maior risco confirmados por inspeção coordena
 - **SF2:** `genValue` passou a reconstruir o operando assinado completo de 16 bits. O writer de fixtures foi alinhado à codificação little-endian do padrão para manter testes representativos de bancos externos. Foi adicionada regressão para valores positivos e negativos.
 
 Validação desta etapa: `pnpm check` aprovado; `pnpm test` aprovado com **100 testes aprovados e 1 ignorado**; `pnpm engine:build` aprovado; `git diff --check` aprovado. Nenhuma medição Android, controlador MIDI físico ou audição humana foi realizada; latência, CPU/RAM, WebView, saída estéreo, FX audíveis e qualidade perceptiva continuam pendentes de hardware.
+
+
+## 15. Correção incremental — relógio de fechamento da gravação MIDI
+
+Foi corrigido um risco de tempo no fechamento de takes do Loopfyli. O caminho anterior calculava a duração final com `performance.now() - loopRecordOrigin`, embora `loopRecordOrigin` pudesse ter sido iniciado por `MidiEvent.timestamp`. Em ambientes Web MIDI/WebView com domínios de timestamp diferentes, isso podia produzir durações exageradas ou inconsistentes.
+
+A correção mantém `loopRecordLastBeat` e `loopRecordLastPerf`: os eventos continuam sendo posicionados pelo timestamp MIDI; ao parar, o take é fechado pelo último beat conhecido mais somente o tempo monotônico transcorrido desde o último evento. O relógio auxiliar é reinicializado no início de cada nova gravação. Nenhuma mudança foi feita no áudio, na quantização, nos instrumentos ou nos módulos Station Pads/Wave-3.
+
+Validação: `pnpm check` aprovado; `pnpm test` aprovado com **100 testes aprovados e 1 ignorado**; `pnpm engine:build` aprovado; `git diff --check` aprovado. A duração ainda depende de validação com controlador MIDI físico para confirmar o comportamento do timestamp específico do dispositivo.

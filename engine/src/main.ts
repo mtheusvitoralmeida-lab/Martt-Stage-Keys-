@@ -190,6 +190,8 @@ let midiStatus: { available: boolean; error: string | null; sysex: boolean } = {
   sysex: false,
 };
 let loopRecordOrigin = 0;
+let loopRecordLastBeat = 0;
+let loopRecordLastPerf = 0;
 const loopRecordedActive = new Map<string, Array<{ index: number; eventIndex: number; started: number; patternId: string; trackId: string }>>();
 const loopUndo: LiveLoopsState[] = [];
 const loopRedo: LiveLoopsState[] = [];
@@ -254,8 +256,11 @@ function recordedStep(beat: number, division: LoopTrack["division"]): number {
 function recordLoopMidi(ev: MidiEvent): void {
   const state = store.get();
   if (!state.liveLoops.recording || (ev.type !== "noteon" && ev.type !== "noteoff")) return;
-  if (!loopRecordOrigin) loopRecordOrigin = ev.timestamp || performance.now();
-  const beat = Math.max(0, ((ev.timestamp || performance.now()) - loopRecordOrigin) / 60000 * state.liveLoops.bpm);
+  const eventPerf = performance.now();
+  if (!loopRecordOrigin) loopRecordOrigin = ev.timestamp || eventPerf;
+  const beat = Math.max(0, ((ev.timestamp || eventPerf) - loopRecordOrigin) / 60000 * state.liveLoops.bpm);
+  loopRecordLastBeat = Math.max(loopRecordLastBeat, beat);
+  loopRecordLastPerf = eventPerf;
   const patternId = state.liveLoops.recordingPatternId ?? state.liveLoops.patterns[0]?.id;
   const trackId = state.liveLoops.recordingTrackId ?? state.liveLoops.patterns[0]?.tracks[0]?.id;
   if (!patternId || !trackId) return;
@@ -314,7 +319,10 @@ function recordLoopMidi(ev: MidiEvent): void {
 function closeLoopRecordedNotes(): void {
   const state = store.get();
   if (loopRecordedActive.size === 0) return;
-  const beat = Math.max(0, ((performance.now() - loopRecordOrigin) / 60000) * state.liveLoops.bpm);
+  const elapsedSinceEvent = loopRecordLastPerf > 0
+    ? Math.max(0, (performance.now() - loopRecordLastPerf) / 60000 * state.liveLoops.bpm)
+    : 0;
+  const beat = Math.max(loopRecordLastBeat, loopRecordLastBeat + elapsedSinceEvent);
   store.update((draft) => {
     for (const activeList of loopRecordedActive.values()) {
       for (const active of activeList) {
@@ -1527,6 +1535,8 @@ const loopfyliPanel = buildLoopfyliPanel({
     const nowRecording = store.get().liveLoops.recording;
     if (!wasRecording && nowRecording) {
       loopRecordOrigin = performance.now();
+      loopRecordLastBeat = 0;
+      loopRecordLastPerf = performance.now();
       loopRecordedActive.clear();
       store.update((draft) => {
         draft.liveLoops.recordedEvents = [];
