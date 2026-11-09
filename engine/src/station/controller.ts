@@ -203,6 +203,7 @@ export class StationController {
       p.activeMusicalBank = next;
       p.musical = JSON.parse(JSON.stringify(p.musicalBanks[next].state));
     });
+    this.applyMusicalRuntime(this.state.musical);
     void this.syncLayers();
     this.o.toast(`MUSICAL PAD ${next + 1}: ${this.state.musicalBanks[next].name}`);
     this.schedulePersist();
@@ -257,11 +258,7 @@ export class StationController {
   async applyAll(): Promise<void> {
     const s = this.state;
     const p = this.o.pads;
-    p.setOctave(s.musical.octave);
-    p.setMusicalVolume(s.musical.volume);
-    p.setNoteVolumes(s.musical.noteVolume);
-    p.setEnvelope(s.musical.attack, s.musical.release);
-    p.setMusicalFx(s.musical.fx);
+    this.applyMusicalRuntime(s.musical);
     p.setKit(s.drums.kit);
     p.setDrumVolume(s.drums.volume);
     p.setDrumFx(s.drums.fx);
@@ -269,6 +266,16 @@ export class StationController {
     p.setMetronome(s.clock.metronome);
     p.setLoop(s.clock.loop, s.clock.loopPattern);
     await Promise.all([this.syncLayers(), this.loadDrumSamples()]);
+  }
+
+  /** Mantém a UI do banco Musical e a cadeia de áudio apontando para o mesmo estado. */
+  private applyMusicalRuntime(musical: MusicalPadsState): void {
+    const p = this.o.pads;
+    p.setOctave(musical.octave);
+    p.setMusicalVolume(musical.volume);
+    p.setNoteVolumes(musical.noteVolume);
+    p.setEnvelope(musical.attack, musical.release);
+    p.setMusicalFx(musical.fx);
   }
 
   setTab(tab: StationTab): void {

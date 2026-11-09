@@ -169,3 +169,10 @@ Na auditoria do checkpoint `c092097`, a cadeia de áudio da pré-escuta e da rep
 Foi encontrada uma diferença concreta no cancelamento: um arquivo recém-importado era colocado no cache de samples durante a pré-escuta, antes de o usuário confirmar o pad. Cancelar o editor não gravava o slot, mas deixava o `AudioBuffer` transitório retido na sessão. A pré-escuta agora aceita `bufferOverride` somente em memória; o registro no cache e a gravação no IndexedDB continuam ocorrendo apenas em `saveDrumPad()`. O pad cancelado não altera o estado persistente nem o cache de samples.
 
 Validação: `pnpm check` aprovado; `pnpm test` com 94 testes aprovados e 1 ignorado; `pnpm engine:build` aprovado; `git diff --check` aprovado. O comportamento foi confirmado por inspeção do caminho UI → controller → engine e pelos testes estruturais; audição humana, Android físico e MIDI OTG continuam pendentes.
+
+## 18. Fase 8 — troca de banco Musical com parâmetros sincronizados
+Foi encontrada uma inconsistência reproduzível em `StationController.selectMusicalBank()`: a troca carregava as camadas e o novo estado visual, mas só chamava `syncLayers()`. O motor mantinha o volume global, oitava, volumes individuais, envelope e FX do banco anterior. Assim, a UI podia mostrar um banco e o áudio usar parâmetros de outro.
+
+Foi criado o contrato interno `applyMusicalRuntime()` e ele agora é usado tanto no boot/recall (`applyAll()`) quanto na troca de banco. A troca continua desligando as notas ativas antes de carregar as novas camadas, mas agora reaplica imediatamente todos os parâmetros musicais do banco selecionado. Não foi criada uma segunda representação de estado.
+
+Validação: `pnpm check` aprovado; `pnpm test` com 94 testes aprovados e 1 ignorado; `pnpm engine:build` aprovado; `git diff --check` aprovado. A validação de audição no navegador/Android ainda depende de reprodução real com dispositivo ou saída de áudio disponível.
