@@ -679,7 +679,6 @@ export class StationController {
       this.o.toast("ESCOLHA UM SOM OU IMPORTE UM MP3 PARA PRÉ-ESCUTAR");
       return;
     }
-    if (draft.pending) this.o.pads.registerSample(draft.pending.sampleId, draft.pending.buffer);
     const slot: DrumPadSlot = {
       id: draft.id ?? "preview",
       name: draft.name,
@@ -694,7 +693,7 @@ export class StationController {
       role: draft.role,
       midiNote: null,
     };
-    if (!this.o.pads.previewPad(slot)) this.o.toast("O áudio deste bloco não está disponível para pré-escuta");
+    if (!this.o.pads.previewPad(slot, draft.pending?.buffer)) this.o.toast("O áudio deste bloco não está disponível para pré-escuta");
   }
 
   /** Confirma criação/edição de bloco. Só associa áudio que carregou com sucesso. */

@@ -446,8 +446,8 @@ export class StagePadsEngine {
   }
 
   /** Dispara um Drum Pad. Retorna false se o bloco não tiver som carregado. */
-  triggerPad(slot: DrumPadSlot, velocity = 1, time = this.ctx.currentTime, destination?: AudioNode, preview = false): boolean {
-    const buffer = this.bufferFor(slot);
+  triggerPad(slot: DrumPadSlot, velocity = 1, time = this.ctx.currentTime, destination?: AudioNode, preview = false, bufferOverride?: AudioBuffer): boolean {
+    const buffer = bufferOverride ?? this.bufferFor(slot);
     if (!buffer) return false;
     if (preview) this.stopDrumPreview();
     const when = Math.max(time, this.ctx.currentTime);
@@ -484,8 +484,8 @@ export class StagePadsEngine {
   }
 
   /** Pré-escuta um bloco completo, incluindo FX exclusivos, sem alterar o estado persistido. */
-  previewPad(slot: DrumPadSlot): boolean {
-    return this.triggerPad(slot, 1, this.ctx.currentTime, undefined, true);
+  previewPad(slot: DrumPadSlot, bufferOverride?: AudioBuffer): boolean {
+    return this.triggerPad(slot, 1, this.ctx.currentTime, undefined, true, bufferOverride);
   }
 
   /** Pré-escuta de um áudio antes de associá-lo a um bloco. */

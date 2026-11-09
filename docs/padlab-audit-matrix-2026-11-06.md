@@ -162,3 +162,10 @@ Foi corrigida uma diferença funcional no fluxo de edição do Station Pads: os 
 Para evitar uma segunda implementação de áudio, `StagePadsEngine.previewPad()` reutiliza `triggerPad()` e mantém somente uma voz de pré-escuta ativa, interrompendo a anterior com fade curto. A fonte pendente importada também é convertida em um slot temporário para receber os mesmos FX. A persistência continua ocorrendo somente em `Confirmar`, e o cancelamento fecha a pré-escuta sem gravar alterações.
 
 Validação desta etapa: `pnpm check` aprovado; `pnpm test` com 94 testes aprovados e 1 ignorado; `pnpm engine:build` aprovado; `git diff --check` aprovado. A cadeia foi verificada por código e build; não há declaração de audição humana, latência Android ou MIDI físico nesta sessão.
+
+## 17. Fase 8 — ciclo temporário da edição de Drum Pads
+Na auditoria do checkpoint `c092097`, a cadeia de áudio da pré-escuta e da reprodução final estava consistente: ambas usam `StagePadsEngine.triggerPad()` e a mesma composição de volume, afinação, tone, reverb e efeito individual. Bancos, kits, persistência e restauração sanitizam os mesmos campos do `DrumPadSlot`.
+
+Foi encontrada uma diferença concreta no cancelamento: um arquivo recém-importado era colocado no cache de samples durante a pré-escuta, antes de o usuário confirmar o pad. Cancelar o editor não gravava o slot, mas deixava o `AudioBuffer` transitório retido na sessão. A pré-escuta agora aceita `bufferOverride` somente em memória; o registro no cache e a gravação no IndexedDB continuam ocorrendo apenas em `saveDrumPad()`. O pad cancelado não altera o estado persistente nem o cache de samples.
+
+Validação: `pnpm check` aprovado; `pnpm test` com 94 testes aprovados e 1 ignorado; `pnpm engine:build` aprovado; `git diff --check` aprovado. O comportamento foi confirmado por inspeção do caminho UI → controller → engine e pelos testes estruturais; audição humana, Android físico e MIDI OTG continuam pendentes.
