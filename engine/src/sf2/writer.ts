@@ -116,6 +116,11 @@ interface GenEntry {
   hi: number;
 }
 
+function scalarGen(oper: number, value: number): GenEntry {
+  const v = Math.max(-32768, Math.min(65535, Math.round(value)));
+  return { oper, lo: v & 0xff, hi: (v >> 8) & 0xff };
+}
+
 function chunk(id: string, body: Uint8Array): Uint8Array {
   const out = new Uint8Array(8 + body.length + (body.length % 2));
   const dv = new DataView(out.buffer);
@@ -194,16 +199,16 @@ export function buildSf2(spec: Sf2BuildSpec): Uint8Array {
       if (keyLow !== 0 || keyHigh !== 127) gens.push({ oper: GEN_OPER.KEY_RANGE, lo: keyLow, hi: keyHigh });
       if (velLow !== 0 || velHigh !== 127) gens.push({ oper: GEN_OPER.VEL_RANGE, lo: velLow, hi: velHigh });
       if (z.gainDb !== undefined && z.gainDb < 0)
-        gens.push({ oper: GEN_OPER.INITIAL_ATTENUATION, lo: 0, hi: dbToCentibels(z.gainDb) & 0xffff });
+        gens.push(scalarGen(GEN_OPER.INITIAL_ATTENUATION, dbToCentibels(z.gainDb)));
       if (z.pan !== undefined && z.pan !== 0)
-        gens.push({ oper: GEN_OPER.PAN, lo: 0, hi: Math.round(z.pan * 500) });
+        gens.push(scalarGen(GEN_OPER.PAN, Math.round(z.pan * 500)));
       if (z.attack !== undefined)
-        gens.push({ oper: GEN_OPER.ATTACK_VOL_ENV, lo: 0, hi: secondsToTimecents(z.attack) });
+        gens.push(scalarGen(GEN_OPER.ATTACK_VOL_ENV, secondsToTimecents(z.attack)));
       if (z.release !== undefined)
-        gens.push({ oper: GEN_OPER.RELEASE_VOL_ENV, lo: 0, hi: secondsToTimecents(z.release) });
-      if (z.loop) gens.push({ oper: GEN_OPER.SAMPLE_MODES, lo: 0, hi: 1 });
+        gens.push(scalarGen(GEN_OPER.RELEASE_VOL_ENV, secondsToTimecents(z.release)));
+      if (z.loop) gens.push(scalarGen(GEN_OPER.SAMPLE_MODES, 1));
       if (z.rootKey !== undefined)
-        gens.push({ oper: GEN_OPER.OVERRIDING_ROOT_KEY, lo: 0, hi: z.rootKey });
+        gens.push(scalarGen(GEN_OPER.OVERRIDING_ROOT_KEY, z.rootKey));
       gens.sort((a, b) => a.oper - b.oper);
       for (const g of gens) {
         igenW.u16(g.oper);

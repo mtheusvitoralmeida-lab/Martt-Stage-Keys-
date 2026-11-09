@@ -224,6 +224,7 @@ function panicPerformanceAudio(): void {
   // Cada módulo possui sua própria política de release/timer. Centralizar a
   // transição evita que uma cauda antiga sobreviva ao novo preset ou que um
   // Note Off atrasado atinja a parte recém-carregada.
+  closeLoopRecordedNotes();
   engine.panic();
   stagePads.panic();
   for (const synth of wave3ByPart.values()) synth.allNotesOff();
@@ -286,6 +287,7 @@ function recordLoopMidi(ev: MidiEvent): void {
         loopRecordedActive.set(key, active);
       }
     });
+    schedulePersist();
     return;
   }
   const activeList = loopRecordedActive.get(key);
@@ -305,6 +307,29 @@ function recordLoopMidi(ev: MidiEvent): void {
   });
   if (activeList?.length) loopRecordedActive.set(key, activeList);
   else loopRecordedActive.delete(key);
+  schedulePersist();
+}
+
+/** Fecha notas gravadas que ficaram abertas ao parar, panicar ou desconectar. */
+function closeLoopRecordedNotes(): void {
+  const state = store.get();
+  if (loopRecordedActive.size === 0) return;
+  const beat = Math.max(0, ((performance.now() - loopRecordOrigin) / 60000) * state.liveLoops.bpm);
+  store.update((draft) => {
+    for (const activeList of loopRecordedActive.values()) {
+      for (const active of activeList) {
+        const duration = Math.max(0.03125, beat - active.started);
+        const item = draft.liveLoops.recordedEvents[active.index];
+        if (item) item.durationBeats = duration;
+        const pattern = draft.liveLoops.patterns.find((candidate) => candidate.id === active.patternId);
+        const track = pattern?.tracks.find((candidate) => candidate.id === active.trackId);
+        const event = track?.events[active.eventIndex];
+        if (event) event.durationSteps = Math.max(0.5, duration * (draft.liveLoops.quantize === "1/32" ? 8 : 4));
+      }
+    }
+  });
+  loopRecordedActive.clear();
+  schedulePersist();
 }
 
 let sustainOn = false;
@@ -688,10 +713,7 @@ function handleCc(cc: number, value: number): void {
       setSustain(value >= 64);
       break;
     case 123:
-      engine.panic();
-      activeRouting.clear();
-      activeNotes.clear();
-      store.patchUi({ chord: identifyChord([]) });
+      panicPerformanceAudio();
       break;
     default:
       break;
@@ -938,7 +960,7 @@ function loadPreset(id: string): void {
 }
 function resetToDefaults(): void {
   // O primeiro Factory Set é a referência sonora limpa do instrumento.
-  engine.panic();
+  panicPerformanceAudio();
   // O Station Pads é silenciado, mas seus blocos/MP3/sets do usuário são
   // preservados (ele tem o próprio "Restaurar Station Pads" com confirmação).
   stagePads.panic();
@@ -1342,11 +1364,7 @@ const panelDeps: PanelDeps = {
       setSustain(!sustainOn);
     },
     panic() {
-      engine.panic();
-      activeRouting.clear();
-      activeNotes.clear();
-      store.patchUi({ chord: identifyChord([]) });
-      keyboard.clearHighlights();
+      panicPerformanceAudio();
       toast("PANIC");
     },
     setGlide(patch) {
@@ -1518,10 +1536,11 @@ const loopfyliPanel = buildLoopfyliPanel({
         draft.liveLoops.recordingTrackId = pattern?.tracks.find((track) => track.mode === "note")?.id ?? pattern?.tracks[0]?.id ?? null;
       });
     }
-    if (wasRecording && !nowRecording) loopRecordedActive.clear();
+    if (wasRecording && !nowRecording) closeLoopRecordedNotes();
     schedulePersist();
   },
   transport: (action) => {
+    if (action === "stop") closeLoopRecordedNotes();
     store.update((draft) => { draft.liveLoops.playing = action === "start"; if (action === "stop") draft.liveLoops.queuedSceneId = null; });
     if (action === "stop") {
       stopLoopAudio();

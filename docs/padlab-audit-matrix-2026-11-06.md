@@ -210,3 +210,15 @@ Correção aplicada em `engine/src/station/controller.ts`: `drumSampleLoadGenera
 Regressão determinística adicionada em `tests/engine/station-samples.test.ts`: mantém o sample A suspenso durante a troca para o banco B, resolve A depois da nova carga iniciar e confirma que A não é registrado; B é decodificado e registrado normalmente.
 
 Validação parcial da Fase 11: teste de corrida isolado e `pnpm check` aprovados. A auditoria completa de Musical Pads, 48 Drum Pads, editor, Pad Mix, sets, MIDI físico e áudio Android ainda está em andamento; não declarar a fase concluída antes da suíte completa e das lacunas restantes.
+
+
+## 14. Correções da auditoria coordenada — baseline 518958b
+
+Esta etapa tratou os defeitos de maior risco confirmados por inspeção coordenada, sem alterar a semântica global de quantização 1/32 nem inventar quantização independente por faixa.
+
+- **Gravação MIDI:** `recordLoopMidi` agora agenda persistência coalescida após Note On e Note Off. Takes com notas ainda abertas são finalizados com duração mínima válida ao encerrar a gravação, parar o transporte ou acionar PANIC, evitando perda no reload e eventos órfãos.
+- **PANIC global:** botão do painel, CC123 MIDI e reset de fábrica usam `panicPerformanceAudio()`, que limpa SF2, Wave-3 por parte, Station Pads, Loopfyli, timers, roteamento, sustain e destaques do teclado. Isso elimina o caminho anterior que parava apenas o motor principal.
+- **Wave-3:** presets parciais são mesclados sobre `DEFAULT_WAVE3_STATE`, incluindo os três osciladores e todos os sub-blocos. Campos omitidos não herdam valores contaminados de um preset anterior. Foi adicionada regressão determinística.
+- **SF2:** `genValue` passou a reconstruir o operando assinado completo de 16 bits. O writer de fixtures foi alinhado à codificação little-endian do padrão para manter testes representativos de bancos externos. Foi adicionada regressão para valores positivos e negativos.
+
+Validação desta etapa: `pnpm check` aprovado; `pnpm test` aprovado com **100 testes aprovados e 1 ignorado**; `pnpm engine:build` aprovado; `git diff --check` aprovado. Nenhuma medição Android, controlador MIDI físico ou audição humana foi realizada; latência, CPU/RAM, WebView, saída estéreo, FX audíveis e qualidade perceptiva continuam pendentes de hardware.

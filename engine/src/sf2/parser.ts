@@ -280,7 +280,7 @@ export function parseSf2(input: ArrayBuffer | Uint8Array): Sf2Document {
 /** ----------------------------------------------------- geradores -> valores */
 
 export function genValue(gens: Sf2Gen[], oper: number): number | null {
-  for (const g of gens) if (g.oper === oper) return g.hi;
+  for (const g of gens) if (g.oper === oper) return (g.hi << 8) | g.lo;
   return null;
 }
 

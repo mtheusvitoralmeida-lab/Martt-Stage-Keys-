@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   buildPresetInstrument,
   centibelsToGain,
+  genValue,
   parseSf2,
   presetInfoList,
   timecentsToSeconds,
@@ -51,6 +52,11 @@ function makeSf2(): Uint8Array {
 }
 
 describe("SF2 — escritor e parser", () => {
+  it("preserva o operando completo de 16 bits dos geradores", () => {
+    expect(genValue([{ oper: 17, lo: 0x34, hi: 0x12 }], 17)).toBe(0x1234);
+    expect(genValue([{ oper: 17, lo: 0x34, hi: -1 }], 17)).toBe(-204);
+  });
+
   it("gera um arquivo que o parser lê de volta", () => {
     const doc = parseSf2(makeSf2());
     expect(doc.name).toBe("TEST BANK");

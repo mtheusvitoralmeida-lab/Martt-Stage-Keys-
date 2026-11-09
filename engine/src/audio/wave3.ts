@@ -25,6 +25,15 @@ export interface Wave3State {
   fx: { chorus: number; delay: number; reverb: number; comp: number };
 }
 
+export type Wave3StatePatch = Partial<Omit<Wave3State, "osc" | "filter" | "amp" | "filterEnv" | "mod" | "fx">> & {
+  osc?: Array<Partial<Wave3OscillatorState>>;
+  filter?: Partial<Wave3State["filter"]>;
+  amp?: Partial<Wave3State["amp"]>;
+  filterEnv?: Partial<Wave3State["filterEnv"]>;
+  mod?: Partial<Wave3State["mod"]>;
+  fx?: Partial<Wave3State["fx"]>;
+};
+
 /** Frequência efetiva usada pelo sintetizador, com fine em cents. */
 export function wave3OscillatorFrequency(midi: number, osc: Wave3OscillatorState, bendSemitones = 0): number {
   const semitones = (midi - 60) + osc.octave * 12 + osc.fine / 100 + bendSemitones;
@@ -48,6 +57,23 @@ export const DEFAULT_WAVE3_STATE: Wave3State = {
   mod: { rate: 0.38, lfo: 0, cc1Pitch: 1, glide: 0, master: 0.78 },
   fx: { chorus: 0.18, delay: 0, reverb: 0.24, comp: 0.2 },
 };
+
+/** Aplica um preset parcial sobre defaults completos sem herdar estado antigo. */
+export function mergeWave3State(patch: Wave3StatePatch): Wave3State {
+  const base = structuredClone(DEFAULT_WAVE3_STATE);
+  return {
+    ...base,
+    ...patch,
+    osc: patch.osc
+      ? base.osc.map((osc, index) => ({ ...osc, ...(patch.osc?.[index] ?? {}) })) as Wave3State["osc"]
+      : base.osc,
+    filter: { ...base.filter, ...(patch.filter ?? {}) },
+    amp: { ...base.amp, ...(patch.amp ?? {}) },
+    filterEnv: { ...base.filterEnv, ...(patch.filterEnv ?? {}) },
+    mod: { ...base.mod, ...(patch.mod ?? {}) },
+    fx: { ...base.fx, ...(patch.fx ?? {}) },
+  };
+}
 
 interface WaveVoice {
   midi: number;

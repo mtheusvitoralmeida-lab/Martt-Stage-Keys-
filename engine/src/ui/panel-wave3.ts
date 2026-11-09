@@ -1,4 +1,4 @@
-import { DEFAULT_WAVE3_STATE, type Wave3Engine, type Wave3State, type Waveform } from "../audio/wave3";
+import { DEFAULT_WAVE3_STATE, mergeWave3State, type Wave3Engine, type Wave3State, type Waveform } from "../audio/wave3";
 import type { AppState } from "../state/store";
 import { clear, h } from "./dom";
 import { createKnob, type KnobHandle } from "./knob";
@@ -80,10 +80,10 @@ export function buildWave3Panel(deps: Wave3PanelDeps): Panel {
   for (const name of ["Init Synth", "Bright Saw", "Soft Square", "Warm Triangle"]) { const o = document.createElement("option"); o.value = name; o.textContent = name; preset.appendChild(o); }
   preset.addEventListener("change", () => {
     const name = preset.value;
-    if (name === "Init Synth") deps.update((s) => Object.assign(s, DEFAULT_WAVE3_STATE));
+    if (name === "Init Synth") deps.update((s) => Object.assign(s, mergeWave3State(DEFAULT_WAVE3_STATE)));
     else {
       const next = WAVE3_PRESETS[name];
-      deps.update((s) => Object.assign(s, next ? structuredClone(next) : { presetName: name }));
+      deps.update((s) => Object.assign(s, next ? mergeWave3State(next) : mergeWave3State({ presetName: name })));
     }
   });
   const voiceMode = h("select", "wave3-voice-mode") as HTMLSelectElement;
