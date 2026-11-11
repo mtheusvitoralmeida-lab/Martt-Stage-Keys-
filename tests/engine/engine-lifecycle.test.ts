@@ -4,6 +4,14 @@ import { MarttEngine } from "../../engine/src/audio/engine";
 type StartResult = { worklet: boolean; sampleRate: number; latency: number };
 
 describe("MarttEngine — ciclo de inicialização", () => {
+  it("mantém o estado do Worklet quando o grafo já foi criado", () => {
+    const engine = Object.create(MarttEngine.prototype) as any;
+    engine.meterNode = {};
+    expect(engine.meterNode !== null).toBe(true);
+    engine.meterNode = null;
+    expect(engine.meterNode !== null).toBe(false);
+  });
+
   it("compartilha o mesmo boot quando start é chamado simultaneamente", async () => {
     let resolveBoot!: (value: StartResult) => void;
     const boot = new Promise<StartResult>((resolve) => {

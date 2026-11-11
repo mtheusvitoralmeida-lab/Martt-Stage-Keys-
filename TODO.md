@@ -15,3 +15,5 @@
 O Delay agora usa realimentação cruzada L→R/R→L quando `pingpong` está ativo; o boot mantém a tela de energia após falha e permite nova tentativa; desligar o loop do Station Pads encerra o scheduler; e o Save do Wave-3 grava a parte ativa com cabeçalho dinâmico. A fase ainda não está concluída porque faltam testes offline estéreo, teste de lifecycle do Stage Pads, round-trip DOM de Wave-3 e a correção de `start()`/Worklet indicada no diagnóstico.
 
 Na fase seguinte, o Worker SF2 passou a registrar estado `settled`, ignorar cancelamento depois de sucesso/erro e limpar o conjunto de tarefas pendentes; o IndexedDB agora invalida a Promise após timeout/falha e fecha uma abertura tardia que chega depois do timeout. Foi adicionada regressão de cancelamento tardio do Worker.
+
+O lifecycle do áudio também foi corrigido: chamadas posteriores de `start()` agora retornam o estado efetivo do AudioWorklet já conectado, em vez de reportarem `worklet: false` por reinicialização lógica. A suíte passou com 103 testes executáveis e 1 ignorado.

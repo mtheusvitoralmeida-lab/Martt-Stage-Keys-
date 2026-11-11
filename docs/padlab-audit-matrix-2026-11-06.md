@@ -262,3 +262,8 @@ Validação desta etapa: `pnpm check` aprovado; `pnpm test` aprovado com 101 tes
 ## Fase de contratos e imports — 2026-11-11
 
 A auditoria estática do checkpoint `da9b395` percorreu 199 imports relativos e não encontrou caminho executável quebrado. Os imports ESM com extensão `.js` do servidor resolvem para as fontes TypeScript correspondentes; o único alerta adicional veio de um exemplo em comentário. `pnpm check` e `pnpm lint` passaram. Não houve alteração de dependências porque não foi encontrado defeito concreto. A ausência do documento `PLANO_DE_EXECUCAO_FASEADA.md` foi registrada como lacuna documental em `docs/import-contract-audit-2026-11-11.md`.
+
+
+## Fase de lifecycle do áudio — retorno do Worklet
+
+Foi corrigida uma divergência no `MarttEngine.startInternal()`: depois que o grafo já estava inicializado, uma chamada posterior reiniciava a variável local `worklet` como `false`, mesmo com `meterNode` conectado. O retorno agora começa pelo estado real de `meterNode`, preservando o diagnóstico e o evento `engine-ready` em reinicializações. `pnpm check`, `pnpm test` (**103 aprovados, 1 ignorado**), `pnpm engine:build` e `git diff --check` passaram. A verificação foi determinística; a disponibilidade real de AudioWorklet em Android/WebView continua pendente de hardware.

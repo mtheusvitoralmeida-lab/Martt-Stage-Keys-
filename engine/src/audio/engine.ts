@@ -281,7 +281,9 @@ export class MarttEngine {
   private async startInternal(): Promise<{ worklet: boolean; sampleRate: number; latency: number }> {
     const ctx = this.ctx;
     this.armLifecycleResume();
-    let worklet = false;
+    // Em chamadas posteriores o grafo já foi criado; o retorno deve refletir
+    // o limiter/medidor realmente conectado, não o valor default da tentativa.
+    let worklet = this.meterNode !== null;
     if (!this.started) {
       worklet = await loadMeterWorklet(ctx);
       if (worklet) {
