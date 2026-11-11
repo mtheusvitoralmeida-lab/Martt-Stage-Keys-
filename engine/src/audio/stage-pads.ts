@@ -565,6 +565,7 @@ export class StagePadsEngine {
   setLoop(on: boolean, pattern: DrumKitId = this.pattern): void {
     this.loop = on;
     this.pattern = pattern;
+    if (!on && this.running) this.stop();
     if (on && !this.running) this.start();
   }
 

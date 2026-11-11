@@ -1579,6 +1579,7 @@ const loopfyliPanel = buildLoopfyliPanel({
 const wave3PanelDeps: Wave3PanelDeps = {
   wave: { applyState: (next: Wave3State) => wave3For().applyState(next) } as Wave3Engine,
   getState: () => store.get().wave3,
+  getActivePart: () => store.get().ui.activePart,
   update: (mutate) => {
     store.update((draft) => {
       mutate(draft.wave3);
@@ -2264,19 +2265,26 @@ power.appendChild(powerInner);
 root.appendChild(power);
 
 let booted = false;
+let bootInFlight: Promise<void> | null = null;
 async function powerOn(): Promise<void> {
-  if (booted) return;
-  booted = true;
+  if (booted || bootInFlight) return;
   powerBtn.textContent = "INICIANDO…";
-  try {
-    await bootEngine();
-    toast("PRONTO");
-  } catch (err) {
-    toast("FALHA AO INICIAR O ENGINE");
-    console.error("[martt] falha no boot:", err);
-  } finally {
-    power.remove();
-  }
+  bootInFlight = (async () => {
+    try {
+      await bootEngine();
+      booted = true;
+      toast("PRONTO");
+      power.remove();
+    } catch (err) {
+      powerBtn.disabled = false;
+      powerBtn.textContent = "TENTAR NOVAMENTE";
+      toast("FALHA AO INICIAR O ENGINE");
+      console.error("[martt] falha no boot:", err);
+    } finally {
+      bootInFlight = null;
+    }
+  })();
+  await bootInFlight;
 }
 
 async function bootEngine(): Promise<void> {

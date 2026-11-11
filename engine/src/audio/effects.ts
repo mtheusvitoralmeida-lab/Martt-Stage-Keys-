@@ -264,13 +264,10 @@ export class Delay {
     this.merger.connect(this.wet);
     this.wet.connect(this.output);
 
-    // realimentação
+    // As linhas são religadas em `apply`: feedback normal permanece no
+    // próprio canal; ping-pong cruza L→R e R→L de forma real.
     this.dL.connect(this.fbL);
     this.dR.connect(this.fbR);
-    this.fbL.connect(this.dL);
-    this.fbR.connect(this.dR);
-    // ping-pong: a saída de um canal alimenta o outro
-    this.dL.connect(this.splitter);
     this.apply(this.state);
   }
 
@@ -286,6 +283,17 @@ export class Delay {
     const fb = Math.max(0, Math.min(0.92, s.feedback));
     this.fbL.gain.value = fb;
     this.fbR.gain.value = fb;
+    try {
+      this.fbL.disconnect();
+      this.fbR.disconnect();
+    } catch { /* já desconectado */ }
+    if (s.pingpong) {
+      this.fbL.connect(this.dR);
+      this.fbR.connect(this.dL);
+    } else {
+      this.fbL.connect(this.dL);
+      this.fbR.connect(this.dR);
+    }
     const mix = s.on ? s.mix : 0;
     this.wet.gain.value = mix;
     this.dry.gain.value = 1 - mix * 0.6;

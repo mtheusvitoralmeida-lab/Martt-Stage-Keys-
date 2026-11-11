@@ -239,3 +239,12 @@ A divergência entre `LiveLoopsState.quantize` e `LoopTrack.division` foi resolv
 Arquivos alterados: `engine/src/loops/loopfyli.ts`, `engine/src/ui/panel-loopfyli.ts` e `tests/engine/loopfyli.test.ts`.
 
 Validação desta etapa: `pnpm check` aprovado; `pnpm test` aprovado com 101 testes aprovados e 1 ignorado; `pnpm engine:build` aprovado; `git diff --check` aprovado. A decisão resolve a inconsistência estrutural estática, mas não constitui validação de áudio, latência, MIDI físico ou Android/WebView.
+
+
+## Fase técnica 2026-11-11 — correções de alto impacto
+
+**Implementado:** o `Delay` passou a religar suas cadeias de feedback em modo normal ou cruzado, de modo que `pingpong=true` usa L→R e R→L em vez de apenas alterar o tempo de uma linha. O `StagePadsEngine.setLoop(false)` agora chama `stop()`, cancelando intervalo e callbacks de tick pendentes. O boot do `main.ts` deixou de marcar sucesso antes de `bootEngine()` terminar: falhas mantêm o painel visível, habilitam “TENTAR NOVAMENTE” e chamadas concorrentes são coalescidas. O Save do Wave-3 passou a persistir em `martt.wave3.<PART>.v1`, mantém a chave legada apenas para PIANO e o cabeçalho mostra parte e preset efetivos.
+
+**Evidência de validação:** `pnpm check` aprovado; `pnpm test` aprovado com 101 testes e 1 ignorado; `pnpm engine:build` aprovado; `git diff --check` aprovado; prévia local respondeu HTTP 200 após o rebuild.
+
+**Limitações:** ainda não houve audição offline/real do ping-pong, teste instrumentado de descarte de EffectsChain, validação DOM do Save por parte, dispositivo Android, WebView, MIDI físico, medição de latência, CPU/RAM ou validação perceptiva. Esses itens permanecem pendentes e não são declarados concluídos por inspeção estática.

@@ -1,11 +1,13 @@
 import { DEFAULT_WAVE3_STATE, mergeWave3State, type Wave3Engine, type Wave3State, type Waveform } from "../audio/wave3";
 import type { AppState } from "../state/store";
+import type { PartId } from "../types";
 import { clear, h } from "./dom";
 import { createKnob, type KnobHandle } from "./knob";
 
 export interface Wave3PanelDeps {
   wave: Wave3Engine;
   getState: () => Wave3State;
+  getActivePart: () => PartId;
   update: (mutate: (state: Wave3State) => void) => void;
   setTab: (tab: "KEYS") => void;
   toast: (message: string) => void;
@@ -90,7 +92,13 @@ export function buildWave3Panel(deps: Wave3PanelDeps): Panel {
   for (const mode of ["POLY", "MONO"] as const) { const o = document.createElement("option"); o.value = mode; o.textContent = mode === "POLY" ? "POLY · várias vozes" : "MONO · uma voz"; voiceMode.appendChild(o); }
   voiceMode.addEventListener("change", () => deps.update((s) => { s.voiceMode = voiceMode.value as Wave3State["voiceMode"]; }));
   const save = h("button", "wave3-save", "Salvar preset") as HTMLButtonElement;
-  save.type = "button"; save.addEventListener("click", () => { localStorage.setItem("martt.wave3.v1", JSON.stringify(deps.getState())); deps.toast("WAVE-3 SALVO NO DISPOSITIVO"); });
+  save.type = "button"; save.addEventListener("click", () => {
+    const part = deps.getActivePart();
+    const serialized = JSON.stringify(deps.getState());
+    localStorage.setItem(`martt.wave3.${part}.v1`, serialized);
+    if (part === "PIANO") localStorage.setItem("martt.wave3.v1", serialized);
+    deps.toast(`WAVE-3 ${part} SALVO NO DISPOSITIVO`);
+  });
   const restore = h("button", "wave3-restore", "Restaurar") as HTMLButtonElement;
   restore.type = "button"; restore.addEventListener("click", () => { deps.wave.applyState(DEFAULT_WAVE3_STATE); deps.update((s) => Object.assign(s, DEFAULT_WAVE3_STATE)); deps.toast("WAVE-3 RESTAURADO"); });
   const design = h("button", "wave3-design", "DESIGN") as HTMLButtonElement;
@@ -164,6 +172,9 @@ export function buildWave3Panel(deps: Wave3PanelDeps): Panel {
   function refresh(state: AppState): void {
     const s = state.wave3; const sig = JSON.stringify(s); if (sig === signature) return; signature = sig;
     enabled.textContent = s.enabled ? "WAVE-3 ON" : "WAVE-3 OFF"; enabled.classList.toggle("on", s.enabled); preset.value = s.presetName; voiceMode.value = s.voiceMode;
+    const part = state.ui.activePart;
+    const channel = title.querySelector(".wave3-channel");
+    if (channel) channel.textContent = `● ${part} · ${s.presetName}`;
     s.osc.forEach((o, i) => { oscHandles[i][0].setValue(o.octave); oscHandles[i][1].setValue(o.morph); oscHandles[i][2].setValue(o.level); oscHandles[i][3].setValue(o.fine); oscHandles[i][4].setValue(o.pan); });
     bendHandles[0].setValue(s.pitchBendUp); bendHandles[1].setValue(s.pitchBendDown);
     const vals = [s.filter.cutoff, s.filter.resonance, s.filter.env, s.filter.drive, s.amp.attack, s.amp.decay, s.amp.sustain, s.amp.release, s.filterEnv.attack, s.filterEnv.decay, s.filterEnv.sustain, s.filterEnv.release, s.mod.rate, s.mod.lfo, s.mod.cc1Pitch, s.mod.glide, s.mod.master, s.fx.chorus, s.fx.delay, s.fx.reverb, s.fx.comp]; vals.forEach((v, i) => handles[15 + i]?.setValue(v));
