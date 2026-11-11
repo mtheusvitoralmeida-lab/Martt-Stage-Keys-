@@ -248,3 +248,12 @@ Validação desta etapa: `pnpm check` aprovado; `pnpm test` aprovado com 101 tes
 **Evidência de validação:** `pnpm check` aprovado; `pnpm test` aprovado com 101 testes e 1 ignorado; `pnpm engine:build` aprovado; `git diff --check` aprovado; prévia local respondeu HTTP 200 após o rebuild.
 
 **Limitações:** ainda não houve audição offline/real do ping-pong, teste instrumentado de descarte de EffectsChain, validação DOM do Save por parte, dispositivo Android, WebView, MIDI físico, medição de latência, CPU/RAM ou validação perceptiva. Esses itens permanecem pendentes e não são declarados concluídos por inspeção estática.
+
+
+## Fase técnica 2026-11-11 — Worker SF2 e IndexedDB reabrível
+
+**Implementado:** o cliente do Worker SF2 agora marca cada request como concluído antes de resolver/rejeitar, torna `cancel()` idempotente e não envia cancelamento tardio após uma resposta. O Worker remove IDs cancelados também no caminho de erro. A abertura do IndexedDB deixa de ficar permanentemente presa em `null` depois de timeout/erro: a Promise é invalidada para permitir nova tentativa, e uma conexão que chega após o timeout é fechada.
+
+**Evidência de validação:** `pnpm check` aprovado; testes focados de Worker/SF2 aprovados (**16/16**); suíte completa aprovada (**102 testes executáveis, 1 ignorado**); `git diff --check` aprovado. A construção do bundle foi executada nesta fase.
+
+**Limitações:** não foi simulado ainda um IndexedDB real bloqueado em WebView Android, nem medido consumo de memória, tempo de parsing, latência física ou áudio audível. A validação do Worker usa double determinístico; a compatibilidade de Blob URL/Worker em cada Android continua pendente.

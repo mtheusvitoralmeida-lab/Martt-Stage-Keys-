@@ -8,10 +8,14 @@ class FakeWorker {
   terminated = false;
   mode: "success" | "error" | "pending" = "success";
   lastTransfer: Transferable[] = [];
+  cancelMessages = 0;
 
   postMessage(message: { type: string; id: number }, transfer: Transferable[] = []): void {
     this.lastTransfer = transfer;
-    if (message.type === "cancel") return;
+    if (message.type === "cancel") {
+      this.cancelMessages += 1;
+      return;
+    }
     if (this.mode === "pending") return;
     queueMicrotask(() => {
       if (this.terminated || !this.onmessage) return;
@@ -95,6 +99,16 @@ describe("SF2 Web Worker", () => {
     const handle = client.parse("bank", new ArrayBuffer(8));
     handle!.cancel();
     await expect(handle!.promise).rejects.toThrow("cancelada");
+    client.dispose();
+  });
+
+  it("ignora cancelamento chamado depois de uma resposta concluída", async () => {
+    installFake("success");
+    const client = new Sf2WorkerClient();
+    const handle = client.parse("bank", new ArrayBuffer(8))!;
+    await expect(handle.promise).resolves.toBeDefined();
+    handle.cancel();
+    expect(fakeWorker.cancelMessages).toBe(0);
     client.dispose();
   });
 

@@ -29,7 +29,7 @@ export interface ParseHandle {
 export class Sf2WorkerClient {
   private worker: Worker | null = null;
   private nextId = 1;
-  private pending = new Map<number, { resolve: (doc: Sf2Document) => void; reject: (error: Error) => void }>();
+  private pending = new Map<number, { resolve: (doc: Sf2Document) => void; reject: (error: Error) => void; settled: boolean }>();
 
   constructor() {
     try {
@@ -48,11 +48,18 @@ export class Sf2WorkerClient {
         const task = this.pending.get(message.id);
         if (!task) return;
         this.pending.delete(message.id);
+        if (task.settled) return;
+        task.settled = true;
         if (message.type === "error") task.reject(new Error(message.message));
         else task.resolve(message.doc);
       };
       worker.onerror = () => {
-        for (const task of this.pending.values()) task.reject(new Error("Worker SF2 indisponível"));
+        for (const task of this.pending.values()) {
+          if (!task.settled) {
+            task.settled = true;
+            task.reject(new Error("Worker SF2 indisponível"));
+          }
+        }
         this.pending.clear();
         worker.terminate();
         this.worker = null;
@@ -73,30 +80,42 @@ export class Sf2WorkerClient {
     const id = this.nextId++;
     let settled = false;
     const promise = new Promise<Sf2Document>((resolve, reject) => {
-      this.pending.set(id, { resolve, reject });
+      this.pending.set(id, { resolve, reject, settled: false });
       try {
         const request: WorkerRequest = { type: "parse", id, sf2Id, bytes };
         worker.postMessage(request, [bytes]);
       } catch (error) {
+        const task = this.pending.get(id);
         this.pending.delete(id);
+        if (task) task.settled = true;
         reject(error instanceof Error ? error : new Error("falha ao enviar SF2 ao Worker"));
       }
     });
     return {
       promise,
       cancel: () => {
-        if (settled || !this.worker) return;
-        settled = true;
+        if (settled) return;
         const task = this.pending.get(id);
+        if (!task) {
+          settled = true;
+          return;
+        }
+        settled = true;
+        task.settled = true;
         this.pending.delete(id);
-        this.worker.postMessage({ type: "cancel", id });
-        task?.reject(new Error("operação SF2 cancelada"));
+        this.worker?.postMessage({ type: "cancel", id });
+        task.reject(new Error("operação SF2 cancelada"));
       },
     };
   }
 
   dispose(): void {
-    for (const task of this.pending.values()) task.reject(new Error("Worker SF2 encerrado"));
+    for (const task of this.pending.values()) {
+      if (!task.settled) {
+        task.settled = true;
+        task.reject(new Error("Worker SF2 encerrado"));
+      }
+    }
     this.pending.clear();
     this.worker?.terminate();
     this.worker = null;

@@ -14,12 +14,17 @@ const OPEN_TIMEOUT_MS = 2500;
 
 function openDb(): Promise<IDBDatabase | null> {
   if (dbPromise) return dbPromise;
-  dbPromise = new Promise((resolve) => {
+  let currentPromise!: Promise<IDBDatabase | null>;
+  currentPromise = new Promise((resolve) => {
     let settled = false;
     const finish = (db: IDBDatabase | null): void => {
-      if (settled) return;
+      if (settled) {
+        if (db) db.close();
+        return;
+      }
       settled = true;
       clearTimeout(timer);
+      if (!db && dbPromise === currentPromise) dbPromise = null;
       resolve(db);
     };
     const timer = setTimeout(() => finish(null), OPEN_TIMEOUT_MS);
@@ -40,7 +45,8 @@ function openDb(): Promise<IDBDatabase | null> {
       finish(null);
     }
   });
-  return dbPromise;
+  dbPromise = currentPromise;
+  return currentPromise;
 }
 
 export async function idbPut(key: string, value: ArrayBuffer): Promise<boolean> {

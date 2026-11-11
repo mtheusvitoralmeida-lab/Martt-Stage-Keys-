@@ -56,6 +56,7 @@ scope.onmessage = (event) => {
       [doc.pcm.buffer as ArrayBuffer],
     );
   } catch (error) {
+    cancelled.delete(request.id);
     scope.postMessage({
       type: "error",
       id: request.id,
