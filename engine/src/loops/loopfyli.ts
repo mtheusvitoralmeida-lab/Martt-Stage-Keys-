@@ -58,6 +58,7 @@ export interface LoopTrack {
   muted: boolean;
   solo: boolean;
   length: number;
+  /** Compatibilidade de arquivos legados; a resolução efetiva é LiveLoopsState.quantize. */
   division: LoopDivision;
   mode: LoopStepKind;
   fx: LoopTrackFx;
@@ -189,6 +190,10 @@ export function sanitizeLiveLoops(input: Partial<LiveLoopsState> | null | undefi
   };
   const safeDivision = (value: unknown, fallback: LoopDivision): LoopDivision =>
     value === "1/4" || value === "1/8" || value === "1/16" || value === "1/32" ? value : fallback;
+  // O Loopfyli possui uma única grade musical compartilhada. `track.division`
+  // continua no formato persistido apenas para compatibilidade, mas nunca pode
+  // divergir da resolução que editor, relógio, playhead e gravação utilizam.
+  const globalQuantize = safeDivision(input?.quantize, base.quantize);
   const safeTimeSignature = (value: unknown): LoopTimeSignature => value === "3/4" || value === "6/8" ? value : "4/4";
   const patterns = Array.isArray(input?.patterns) && input.patterns.length
     ? input!.patterns.map((raw, pIndex) => ({
@@ -203,6 +208,7 @@ export function sanitizeLiveLoops(input: Partial<LiveLoopsState> | null | undefi
               volume: safeUnit(track.volume, 0.8, 0, 1),
               pan: safeUnit(track.pan, 0, -1, 1),
               length: Math.max(1, Math.min(128, Math.round(Number(track.length) || 16))),
+              division: globalQuantize,
               mode: (track.mode === "note" ? "note" : "drum") as LoopStepKind,
               fx: {
                 reverb: safeUnit(track.fx?.reverb, 0, 0, 1),
@@ -241,7 +247,7 @@ export function sanitizeLiveLoops(input: Partial<LiveLoopsState> | null | undefi
     ...input,
     bpm: Math.max(30, Math.min(240, Math.round(Number(input?.bpm) || base.bpm))),
     metronome: Boolean(input?.metronome),
-    quantize: safeDivision(input?.quantize, base.quantize),
+    quantize: globalQuantize,
     swing: safeUnit(input?.swing, base.swing, 0, 1),
     timeSignature: safeTimeSignature(input?.timeSignature),
     playing: Boolean(input?.playing),

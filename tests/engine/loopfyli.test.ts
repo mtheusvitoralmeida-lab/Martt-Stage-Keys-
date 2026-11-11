@@ -40,6 +40,7 @@ describe("Loopfyli — Live Loops compartilhado", () => {
     const restored = importLiveLoops(exportLiveLoops(source));
     expect(restored.patterns[0].tracks[0].events[0].step).toBe(0.5);
     expect(restored.patterns[0].tracks[0].events[0].kind).toBe("note");
+    expect(restored.patterns[0].tracks[0].division).toBe("1/16");
     expect(restored.patterns[0].tracks[0].pan).toBe(-1);
     expect(restored.patterns[0].tracks[0].fx.delay).toBeCloseTo(0.2);
     expect(restored.recordingPatternId).toBe(source.patterns[0].id);
@@ -235,6 +236,21 @@ describe("Loopfyli — Live Loops compartilhado", () => {
     expect(Number.isFinite(track.events[0].durationSteps)).toBe(true);
     expect(Number.isFinite(track.events[0].gate)).toBe(true);
     expect(state.quantize).toBe("1/16");
+  });
+
+  it("normaliza a divisão legada de todas as tracks para a grade global", () => {
+    const state = sanitizeLiveLoops({
+      quantize: "1/32",
+      patterns: [{
+        id: "p1", name: "P", bars: 1,
+        tracks: [
+          { ...createDefaultLiveLoops().patterns[0].tracks[0], division: "1/16" },
+          { ...createDefaultLiveLoops().patterns[0].tracks[1], division: "1/4" },
+        ],
+      }],
+    });
+    expect(state.quantize).toBe("1/32");
+    expect(state.patterns[0].tracks.map((track) => track.division)).toEqual(["1/32", "1/32"]);
   });
 
   it("mantém o clock finito sob estresse de transporte e várias tracks", () => {

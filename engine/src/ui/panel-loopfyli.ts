@@ -91,8 +91,11 @@ export function buildLoopfyliPanel(deps: LoopfyliPanelDeps): Panel {
   for (const value of divisions) { const o = document.createElement("option"); o.value = value; o.textContent = value; division.appendChild(o); }
   division.addEventListener("change", () => deps.update((s) => {
     s.quantize = division.value as LoopDivision;
+    // A grade é global: mantém o campo legado de cada track coerente com o
+    // contrato efetivamente usado pelo editor, clock, playhead e gravação.
     const gridSize = quantizeGrid[s.quantize];
     for (const pattern of s.patterns) for (const track of pattern.tracks) {
+      track.division = s.quantize;
       const limit = track.length * (s.quantize === "1/32" ? 2 : 1) - gridSize;
       for (const event of track.events) event.step = Math.max(0, Math.min(limit, Math.round(event.step / gridSize) * gridSize));
     }
