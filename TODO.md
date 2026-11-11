@@ -2,11 +2,13 @@
 
 - [ ] **Fundamentos de áudio e lifecycle:** corrigir o Delay ping-pong para realimentação estéreo cruzada; permitir retry real após falha do boot; garantir que `StagePadsEngine.setLoop(false)` encerre scheduler/timers conforme o contrato; e manter o retorno de `start()` coerente com o estado persistente do Worklet. Validar com regressões determinísticas e preservar caudas/efeitos.
 - [ ] **Persistência Wave-3 por parte:** salvar explicitamente em `martt.wave3.<PART>.v1`, restaurar por parte com fallback legado somente para PIANO, atualizar cabeçalho com parte/preset/canal e provar round-trip sem contaminar outras partes.
-- [ ] **SF2/Worker/IndexedDB:** tornar cancelamento do Worker idempotente após sucesso/erro; permitir reabertura do IndexedDB após falhas transitórias; validar referências e ranges SF2; aplicar geradores globais de preset cobertos por fixtures; preservar cache, bytes e restauração parcial.
+- [~] **SF2/Worker/IndexedDB:** cancelamento do Worker idempotente após sucesso/erro e reabertura do IndexedDB após falhas transitórias estão implementados e testados; ainda faltam validar referências/ranges SF2 adicionais e fixtures abrangentes de geradores globais, preservando cache, bytes e restauração parcial.
 - [ ] **Station Pads:** preservar IDs de Drum Pads em migrações repetidas; corrigir loop e scheduler; controlar descarte/reuso das cadeias de FX; cobrir Musical/Drum, bancos, kits, preview, modos e sets com testes de contrato.
 - [ ] **Loopfyli e MIDI:** selecionar eventos individuais quando várias notas ocupam o mesmo step; sanitizar eventos importados; distinguir F8/FA/FB/FC; normalizar relógios de gravação; tornar init/rebind/dispose MIDI idempotente.
 - [ ] **UI e paridade:** sincronizar estados visuais críticos, adicionar semântica acessível aos controles funcionais, reduzir cascatas CSS duplicadas somente após regressão e validar retrato/landscape/desktop no Preview.
 - [ ] **QA e limites:** executar `pnpm check`, `pnpm test`, `pnpm engine:build`, `git diff --check`, selftest e revisão independente. Marcar hardware Android/MIDI e áudio perceptivo como pendentes quando não houver evidência física.
+
+- [x] **Imports e contratos:** auditoria estática dos imports relativos, resolução `.js`/`.ts`, exports e dependências declaradas concluída sem defeito executável confirmado; resultado registrado em `docs/import-contract-audit-2026-11-11.md`.
 
 ## Entregue nesta fase
 

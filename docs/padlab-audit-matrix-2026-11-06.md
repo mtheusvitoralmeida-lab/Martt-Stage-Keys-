@@ -257,3 +257,8 @@ Validação desta etapa: `pnpm check` aprovado; `pnpm test` aprovado com 101 tes
 **Evidência de validação:** `pnpm check` aprovado; testes focados de Worker/SF2 aprovados (**16/16**); suíte completa aprovada (**102 testes executáveis, 1 ignorado**); `git diff --check` aprovado. A construção do bundle foi executada nesta fase.
 
 **Limitações:** não foi simulado ainda um IndexedDB real bloqueado em WebView Android, nem medido consumo de memória, tempo de parsing, latência física ou áudio audível. A validação do Worker usa double determinístico; a compatibilidade de Blob URL/Worker em cada Android continua pendente.
+
+
+## Fase de contratos e imports — 2026-11-11
+
+A auditoria estática do checkpoint `da9b395` percorreu 199 imports relativos e não encontrou caminho executável quebrado. Os imports ESM com extensão `.js` do servidor resolvem para as fontes TypeScript correspondentes; o único alerta adicional veio de um exemplo em comentário. `pnpm check` e `pnpm lint` passaram. Não houve alteração de dependências porque não foi encontrado defeito concreto. A ausência do documento `PLANO_DE_EXECUCAO_FASEADA.md` foi registrada como lacuna documental em `docs/import-contract-audit-2026-11-11.md`.
