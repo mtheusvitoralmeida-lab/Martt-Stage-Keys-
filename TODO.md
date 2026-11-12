@@ -17,3 +17,5 @@ O Delay agora usa realimentação cruzada L→R/R→L quando `pingpong` está at
 Na fase seguinte, o Worker SF2 passou a registrar estado `settled`, ignorar cancelamento depois de sucesso/erro e limpar o conjunto de tarefas pendentes; o IndexedDB agora invalida a Promise após timeout/falha e fecha uma abertura tardia que chega depois do timeout. Foi adicionada regressão de cancelamento tardio do Worker.
 
 O lifecycle do áudio também foi corrigido: chamadas posteriores de `start()` agora retornam o estado efetivo do AudioWorklet já conectado, em vez de reportarem `worklet: false` por reinicialização lógica. A suíte passou com 103 testes executáveis e 1 ignorado.
+
+Na fase Station Pads de 2026-11-12, a migração tornou-se idempotente: IDs de Drum Pads não acumulam prefixos em reloads e snapshots v3 sem arrays de bancos preservam o estado musical e de bateria ativo. A suíte atual passou com 105 testes executáveis e 1 ignorado; o próximo foco permanece a alocação/reutilização de cadeias de efeitos e testes físicos de áudio.

@@ -63,4 +63,25 @@ describe("Station Pads v3", () => {
     expect(migrated.drumBanks[0].pads[0].reverb).toBeGreaterThanOrEqual(0);
     expect(migrated.drumBanks[0].pads[0].reverb).toBeLessThanOrEqual(1);
   });
+
+  it("mantém IDs dos Drum Pads estáveis quando o estado é migrado mais de uma vez", () => {
+    const once = migrateStationState({ version: 3 });
+    const twice = migrateStationState(once);
+    const firstIds = once.drumBanks.flatMap((bank) => bank.pads.map((pad) => pad.id));
+    const secondIds = twice.drumBanks.flatMap((bank) => bank.pads.map((pad) => pad.id));
+    expect(secondIds).toEqual(firstIds);
+    expect(secondIds.every((id) => !id.includes("drum-1-0-drum-1-0"))).toBe(true);
+  });
+
+  it("preserva o estado ativo de um snapshot v3 que ainda não contém os arrays de bancos", () => {
+    const migrated = migrateStationState({
+      version: 3,
+      musical: { octave: 5, volume: 0.31 },
+      drums: { kit: "ELECTRONIC", volume: 0.42 },
+    });
+    expect(migrated.musical.octave).toBe(5);
+    expect(migrated.musical.volume).toBeCloseTo(0.31);
+    expect(migrated.drums.kit).toBe("ELECTRONIC");
+    expect(migrated.drums.volume).toBeCloseTo(0.42);
+  });
 });

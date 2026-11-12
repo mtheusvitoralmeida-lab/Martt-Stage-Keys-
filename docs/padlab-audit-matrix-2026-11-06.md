@@ -267,3 +267,13 @@ A auditoria estática do checkpoint `da9b395` percorreu 199 imports relativos e 
 ## Fase de lifecycle do áudio — retorno do Worklet
 
 Foi corrigida uma divergência no `MarttEngine.startInternal()`: depois que o grafo já estava inicializado, uma chamada posterior reiniciava a variável local `worklet` como `false`, mesmo com `meterNode` conectado. O retorno agora começa pelo estado real de `meterNode`, preservando o diagnóstico e o evento `engine-ready` em reinicializações. `pnpm check`, `pnpm test` (**103 aprovados, 1 ignorado**), `pnpm engine:build` e `git diff --check` passaram. A verificação foi determinística; a disponibilidade real de AudioWorklet em Android/WebView continua pendente de hardware.
+
+
+## Fase Station Pads — migração idempotente e fallback v3 (2026-11-12)
+
+- **Defeito confirmado:** `sanitizeBanks()` recriava IDs de Drum Pads com prefixos sucessivos a cada reabertura do estado, podendo quebrar referências de samples e MIDI Learn.
+- **Defeito confirmado:** snapshots v3 antigos sem `musicalBanks`/`drumBanks` descartavam `musical` e `drums` ativos e retornavam aos defaults.
+- **Correção aplicada:** IDs já canônicos são preservados; IDs legados recebem prefixo apenas uma vez; bancos ausentes usam o estado ativo como fallback.
+- **Evidência:** duas migrações consecutivas retornam os mesmos 48 IDs; snapshot v3 sem arrays preserva oitava, volume musical, kit e volume de bateria.
+- **Validação:** `pnpm exec vitest run tests/engine/station.test.ts` — 8/8; `pnpm test` — 105 aprovados, 1 ignorado; `pnpm engine:build` — aprovado; `git diff --check` — aprovado.
+- **Limite:** ainda não é validação física de áudio, Android, WebView ou MIDI OTG.

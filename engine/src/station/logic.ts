@@ -365,12 +365,27 @@ function sanitizeBanks(raw: Record<string, unknown>, base: StagePadsState): Stag
   const drumRaw = Array.isArray(raw.drumBanks) ? raw.drumBanks : [];
   const musicalBanks = base.musicalBanks.map((fallback, i) => {
     const item = musicalRaw[i] as Partial<MusicalPadBank> | undefined;
-    return { id: fallback.id, name: typeof item?.name === "string" ? item.name : fallback.name, state: sanitizeMusical(item?.state as Partial<MusicalPadsState> | undefined) };
+    return {
+      id: fallback.id,
+      name: typeof item?.name === "string" ? item.name : fallback.name,
+      state: sanitizeMusical((item?.state ?? fallback.state) as Partial<MusicalPadsState>),
+    };
   });
   const drumBanks = base.drumBanks.map((fallback, i) => {
     const item = drumRaw[i] as Partial<DrumPadBank> | undefined;
-    const d = sanitizeDrums(item);
-    return { ...d, id: fallback.id, name: typeof item?.name === "string" ? item.name : fallback.name, pads: d.pads.map((p, j) => ({ ...p, id: `drum-${i + 1}-${j}-${p.id}` })) };
+    const d = sanitizeDrums(item ?? fallback);
+    return {
+      ...d,
+      id: fallback.id,
+      name: typeof item?.name === "string" ? item.name : fallback.name,
+      // A migration may run repeatedly after every WebView restart. Do not
+      // prefix an already canonical ID again: sample references and MIDI
+      // learning depend on the identifier remaining stable across reloads.
+      pads: d.pads.map((p, j) => ({
+        ...p,
+        id: p.id.startsWith(`drum-${i + 1}-`) ? p.id : `drum-${i + 1}-${j}-${p.id}`,
+      })),
+    };
   });
   const mi = Math.max(0, Math.min(musicalBanks.length - 1, typeof raw.activeMusicalBank === "number" ? Math.floor(raw.activeMusicalBank) : 0));
   const di = Math.max(0, Math.min(drumBanks.length - 1, typeof raw.activeDrumBank === "number" ? Math.floor(raw.activeDrumBank) : 0));
@@ -391,6 +406,11 @@ export function migrateStationState(raw: unknown): StagePadsState {
       clock: sanitizeClock(r.clock as Partial<StationClockState>),
       activeSetId: typeof r.activeSetId === "string" ? r.activeSetId : null,
     };
+    // Some early v3 snapshots wrote the active state but not the new bank
+    // arrays yet. Preserve that state instead of silently replacing it with
+    // factory defaults when sanitizeBanks has no entries to read.
+    if (!Array.isArray(r.musicalBanks)) current.musicalBanks[0].state = current.musical;
+    if (!Array.isArray(r.drumBanks)) current.drumBanks[0] = { ...current.drums, id: "drums-1", name: DRUM_BANK_LABELS[0] };
     return sanitizeBanks(r, current);
   }
   if (r.version === 2) {
