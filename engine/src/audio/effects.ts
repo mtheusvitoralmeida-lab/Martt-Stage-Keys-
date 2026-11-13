@@ -302,6 +302,21 @@ export class Delay {
   getState(): DelayState {
     return { ...this.state };
   }
+
+  dispose(): void {
+    try {
+      this.input.disconnect();
+      this.output.disconnect();
+      this.dry.disconnect();
+      this.wet.disconnect();
+      this.dL.disconnect();
+      this.dR.disconnect();
+      this.fbL.disconnect();
+      this.fbR.disconnect();
+      this.splitter.disconnect();
+      this.merger.disconnect();
+    } catch { /* já desconectado */ }
+  }
 }
 
 /** Chorus modulado (2 linhas com LFO defasado) com largura estéreo. */
@@ -566,6 +581,7 @@ export class EffectsChain {
     } catch { /* já desconectado */ }
     this.chorus.dispose();
     this.creative.dispose();
+    this.delay.dispose();
     this.reverb.dispose();
   }
 }

@@ -181,6 +181,8 @@ const loopClock = new SharedLoopClock((clockEvent) => {
 });
 stagePads.onTick(() => loopClock.tick(store.get().liveLoops, engine.ctx.currentTime));
 const midiLog: MidiMonitorEntry[] = [];
+const midiBankMsb = new Map<number, number>();
+const midiBankLsb = new Map<number, number>();
 const activeNotes = new Set<number>();
 let midiLogId = 1;
 let midiDevices: { id: string; name: string; manufacturer: string; connected: boolean }[] = [];
@@ -670,7 +672,7 @@ function handleMidiEvent(ev: MidiEvent, device: string): void {
       engine.applyPolyAftertouch(ev.data1, ev.data2 / 127);
       break;
     case "cc":
-      handleCc(ev.data1, ev.data2);
+      handleCc(ev.data1, ev.data2, ev.channel);
       break;
     case "program":
       if (state.preset.midi.programChange) {
@@ -679,7 +681,9 @@ function handleMidiEvent(ev: MidiEvent, device: string): void {
           ? library.get(part.instrumentId)
           : undefined;
         if (item?.sf2Id) {
-          const target = library.findByProgram(item.sf2Id, ev.data1);
+          const bank = ((midiBankMsb.get(ev.channel) ?? 0) << 7) | (midiBankLsb.get(ev.channel) ?? 0);
+          const target = library.findByProgram(item.sf2Id, ev.data1, bank)
+            ?? library.findByProgram(item.sf2Id, ev.data1, 0);
           if (target) void assignInstrument(target.id);
         }
       }
@@ -690,9 +694,15 @@ function handleMidiEvent(ev: MidiEvent, device: string): void {
   if (ev.type !== "noteon" && ev.type !== "noteoff") pushLog(ev, device);
 }
 
-function handleCc(cc: number, value: number): void {
+function handleCc(cc: number, value: number, channel = 0): void {
   const v = value / 127;
   switch (cc) {
+    case 0:
+      midiBankMsb.set(channel, value);
+      break;
+    case 32:
+      midiBankLsb.set(channel, value);
+      break;
     case 7: // volume -> MASTER
       store.update((d) => {
         d.master.volumeDb = -60 + v * 66;

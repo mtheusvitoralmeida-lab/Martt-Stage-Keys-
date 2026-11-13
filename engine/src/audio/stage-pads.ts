@@ -462,6 +462,9 @@ export class StagePadsEngine {
     const voice = this.playBuffer(buffer, slot.volume * Math.max(0.05, Math.min(1, velocity)), slot.pitch, slot.tone, when, slot.effect === "reverb" ? Math.max(baseReverb, amount) : baseReverb, output);
     if (preview) this.previewVoice = voice;
     if (slot.effect !== "none" && slot.effect !== "reverb" && amount > 0.001) {
+      // Retriggers e prévias podem substituir a cadeia do pad. Descartar a
+      // anterior evita reter delays/convoluções fora do caminho audível.
+      voice.padFx?.dispose();
       const fx = new EffectsChain(this.ctx);
       fx.setReverb({ on: false, mix: 0, size: 0.4, decay: 0.5, damp: 0.4 });
       fx.setDelay({ on: slot.effect === "delay", mix: amount * 0.55, time: 60 / this.bpm / 2, feedback: 0.2 + amount * 0.35, pingpong: true });

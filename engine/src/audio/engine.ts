@@ -416,9 +416,9 @@ export class MarttEngine {
     const p = this.parts.get(part);
     if (!p) return;
     if (p.instrument !== instrument) {
-      for (const voice of [...p.voices]) {
-        if (voice.releaseAt === null) this.releaseVoice(p, voice);
-      }
+      // A troca de timbre encerra imediatamente a identidade sonora anterior;
+      // callbacks tardios não podem permanecer associados à nova parte.
+      this.stopPart(part, 0.012);
       p.lastPitch = null;
     }
     p.instrument = instrument;
