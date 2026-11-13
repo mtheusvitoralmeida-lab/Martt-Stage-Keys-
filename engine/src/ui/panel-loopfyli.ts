@@ -120,6 +120,7 @@ export function buildLoopfyliPanel(deps: LoopfyliPanelDeps): Panel {
   let selectedPatternId = "";
   let selectedTrackId = "";
   let selectedStep = -1;
+  let selectedEventIndex = -1;
   let lastState: AppState | null = null;
   let refreshFromCurrent = () => undefined;
 
@@ -171,10 +172,15 @@ export function buildLoopfyliPanel(deps: LoopfyliPanelDeps): Panel {
       mode.addEventListener("change", () => deps.update((next) => { const t = findTrack(next, track.id); if (t) t.mode = mode.value as "note" | "drum"; })); row.appendChild(mode);
       for (let step = 0; step < columns; step++) {
         const eventStep = s.quantize === "1/32" ? step * 0.5 : step;
-        const event = track.events.find((e) => Math.abs(e.step - eventStep) < 0.001);
+        const collisionIndexes = track.events.map((e, index) => Math.abs(e.step - eventStep) < 0.001 ? index : -1).filter((index) => index >= 0);
+        const event = collisionIndexes.length ? track.events[collisionIndexes[0]] : undefined;
         const isPlayhead = state.ui.loopStep >= 0 && state.ui.loopStep % track.length === eventStep;
         const cell = btn("", `loop-cell ${event?.enabled ? "on" : ""} ${event?.kind === "note" ? "melodic" : ""} ${isPlayhead ? "playhead" : ""}`, () => {
           selectedPatternId = pattern.id; selectedTrackId = track.id; selectedStep = eventStep;
+          if (collisionIndexes.length) {
+            const current = collisionIndexes.indexOf(selectedEventIndex);
+            selectedEventIndex = collisionIndexes[current < 0 ? 0 : (current + 1) % collisionIndexes.length];
+          } else selectedEventIndex = -1;
           if (event) refreshFromCurrent();
           else deps.update((next) => { const t = findTrack(next, track.id); if (!t) return; t.events.push(t.mode === "note" ? { step: eventStep, kind: "note", note: 60, durationSteps: s.quantize === "1/32" ? 0.5 : 1, gate: 0.9, enabled: true, velocity: 0.9, part: state.ui.activePart } : { step: eventStep, kind: "drum", drum: "kick", enabled: true, velocity: 0.9 }); });
         }); cell.style.setProperty("--track-color", track.color); row.appendChild(cell);
@@ -193,9 +199,10 @@ export function buildLoopfyliPanel(deps: LoopfyliPanelDeps): Panel {
         row.appendChild(h("span", "loop-roll-note", `${noteNames[midi % 12]}${octave}`));
         for (let column = 0; column < columns; column++) {
           const eventStep = s.quantize === "1/32" ? column * 0.5 : column;
-          const event = melodicTrack.events.find((candidate) => candidate.kind === "note" && Math.abs(candidate.step - eventStep) < 0.001 && candidate.note === midi);
+          const eventIndex = melodicTrack.events.findIndex((candidate) => candidate.kind === "note" && Math.abs(candidate.step - eventStep) < 0.001 && candidate.note === midi);
+          const event = eventIndex >= 0 ? melodicTrack.events[eventIndex] : undefined;
           const cell = btn(event?.enabled ? "●" : "", `loop-roll-cell ${event?.enabled ? "on" : ""}`, () => {
-            selectedPatternId = pattern.id; selectedTrackId = melodicTrack.id; selectedStep = eventStep;
+            selectedPatternId = pattern.id; selectedTrackId = melodicTrack.id; selectedStep = eventStep; selectedEventIndex = eventIndex;
             deps.update((next) => {
               const target = next.patterns.find((candidate) => candidate.id === pattern.id)?.tracks.find((candidate) => candidate.id === melodicTrack.id);
               if (!target) return;
@@ -213,7 +220,9 @@ export function buildLoopfyliPanel(deps: LoopfyliPanelDeps): Panel {
     }
     clear(inspector);
     const selectedTrack = pattern.tracks.find((x) => x.id === selectedTrackId);
-    const selectedEvent = selectedTrack?.events.find((x) => Math.abs(x.step - selectedStep) < 0.001);
+    const selectedEvent = selectedTrack && selectedEventIndex >= 0
+      ? selectedTrack.events[selectedEventIndex]
+      : selectedTrack?.events.find((x) => Math.abs(x.step - selectedStep) < 0.001);
     if (selectedTrack && selectedEvent) {
       const step = h("input", "loop-event-input") as HTMLInputElement; step.type = "number"; step.min = "0"; step.max = String(selectedTrack.length * (s.quantize === "1/32" ? 2 : 1) - quantizeGrid[s.quantize]); step.step = String(quantizeGrid[s.quantize]); step.value = String(selectedEvent.step);
       const note = h("input", "loop-event-input") as HTMLInputElement; note.type = "number"; note.min = "0"; note.max = "127"; note.value = String(selectedEvent.note ?? 60); note.disabled = selectedEvent.kind !== "note";
@@ -228,7 +237,7 @@ export function buildLoopfyliPanel(deps: LoopfyliPanelDeps): Panel {
       part.disabled = selectedEvent.kind !== "note";
       const patch = (field: "step" | "note" | "velocity" | "durationSteps" | "gate" | "drum" | "part") => deps.update((next) => {
         const t = next.patterns.find((x) => x.id === pattern.id)?.tracks.find((x) => x.id === selectedTrack.id);
-        const e = t?.events.find((x) => Math.abs(x.step - selectedStep) < 0.001);
+        const e = t?.events[selectedEventIndex] ?? t?.events.find((x) => Math.abs(x.step - selectedStep) < 0.001);
         if (!e || !t) return;
         if (field === "step") { const gridSize = quantizeGrid[next.quantize]; const max = t.length * (next.quantize === "1/32" ? 2 : 1) - gridSize; e.step = Math.max(0, Math.min(max, Math.round(Number(step.value) / gridSize) * gridSize)); selectedStep = e.step; }
         if (field === "note") e.note = Math.max(0, Math.min(127, Number(note.value)));
@@ -244,12 +253,13 @@ export function buildLoopfyliPanel(deps: LoopfyliPanelDeps): Panel {
         if (!track) return;
         const gridSize = quantizeGrid[next.quantize];
         const max = track.length * (next.quantize === "1/32" ? 2 : 1) - gridSize;
-        const source = track.events.find((event) => Math.abs(event.step - selectedStep) < 0.001);
+        const source = track.events[selectedEventIndex] ?? track.events.find((event) => Math.abs(event.step - selectedStep) < 0.001);
         if (!source) return;
         const duplicate = clone(source);
         duplicate.step = Math.min(max, Math.max(0, source.step + gridSize));
         track.events.push(duplicate);
         selectedStep = duplicate.step;
+        selectedEventIndex = track.events.length - 1;
       }));
       inspector.append(h("span", "loop-section-label", `EVENTO · ${selectedTrack.name} · STEP ${selectedStep + 1}`), h("label", "loop-event-label", "PASSO"), step, h("label", "loop-event-label", "NOTA"), note, h("label", "loop-event-label", "PARTE"), part, h("label", "loop-event-label", "SOM DRUM"), drum, h("label", "loop-event-label", "VELOCIDADE"), velocity, h("label", "loop-event-label", "GATE"), gate, h("label", "loop-event-label", "DURAÇÃO"), duration, btn(selectedEvent.enabled ? "DESATIVAR" : "ATIVAR", "loop-edit", () => deps.update((next) => { const t = next.patterns.find((x) => x.id === pattern.id)?.tracks.find((x) => x.id === selectedTrack.id); const e = t?.events.find((x) => Math.abs(x.step - selectedStep) < 0.001); if (e) e.enabled = !e.enabled; })), duplicateEvent, btn("REMOVER EVENTO", "loop-danger", () => deps.update((next) => { const t = next.patterns.find((x) => x.id === pattern.id)?.tracks.find((x) => x.id === selectedTrack.id); if (t) t.events = t.events.filter((x) => Math.abs(x.step - selectedStep) >= 0.001); })));
     }

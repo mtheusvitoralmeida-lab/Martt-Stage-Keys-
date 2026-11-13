@@ -358,9 +358,14 @@ export class SharedLoopClock {
           // dobraria indevidamente a duração e quebraria o retrigger do loop.
           const loopLength = track.length;
           const eventStep = musicalStep % loopLength;
-          const event = track.events.find((candidate) => candidate.enabled && Math.abs(candidate.step - eventStep) < 0.001);
-          if (event && track.enabled && !track.muted && (!hasSolo || track.solo)) {
-            this.emit({ type: "step", patternId: pattern?.id, trackId: track.id, event, trackVolume: track.volume, step: musicalStep, at: audioTime + swingDelay });
+          const events = track.events
+            .map((event, index) => ({ event, index }))
+            .filter(({ event }) => event.enabled && Math.abs(event.step - eventStep) < 0.001)
+            .sort((a, b) => a.index - b.index);
+          if (events.length && track.enabled && !track.muted && (!hasSolo || track.solo)) {
+            for (const { event } of events) {
+              this.emit({ type: "step", patternId: pattern?.id, trackId: track.id, event, trackVolume: track.volume, step: musicalStep, at: audioTime + swingDelay });
+            }
           }
         }
       }

@@ -418,7 +418,8 @@ const midi = new MidiInput({
 // Identificação antecipada: o painel MIDI já abre com o hardware encontrado,
 // sem esperar o usuário entrar na aba ou tocar uma primeira nota.
 void midi.init(false);
-
+window.addEventListener("pagehide", () => midi.dispose());
+window.addEventListener("pageshow", () => { void midi.init(false); });
 /** ------------------------------------------------------------- utilidades */
 
 function toast(message: string): void {

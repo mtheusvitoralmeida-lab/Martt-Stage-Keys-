@@ -280,9 +280,16 @@ Foi corrigida uma divergência no `MarttEngine.startInternal()`: depois que o gr
 
 ## Fase P1 — lifecycle, FX e seleção MIDI (2026-11-13)
 
-- **Troca segura de instrumento:** `MarttEngine.setPartInstrument()` agora usa `stopPart()` com fade curto e limpa vozes/estado de pitch da parte antes de instalar o novo `InstrumentDef`. Isso reduz sobreposição de releases e evita que uma voz antiga permaneça associada à parte recém-trocada. Validado por TypeScript, suíte automatizada e build; não é medição de latência física.
-- **Cadeias de efeitos de Drum Pads:** retriggers/prévias com efeito substituem a cadeia anterior somente após `dispose()` da cadeia existente. `Delay.dispose()` agora desconecta seus nós de entrada, saída, linhas de atraso, feedback, splitter e merger; `EffectsChain.dispose()` o invoca. Validado estruturalmente e pelo build; retenção em Android ainda requer profiling físico.
-- **Program Change com banco:** o coordenador guarda Bank Select MSB/LSB por canal e tenta resolver o Program Change pelo banco de 14 bits, com fallback explícito ao banco 0. Isso preserva compatibilidade com bancos GM e melhora SF2 multi-banco. Validado por tipagem e suíte; não testado com controlador OTG físico.
-- **Persistência de favorito:** a alteração de favorito do preset ativo agora chama `schedulePersist()`, mantendo localStorage, mirror nativo e biblioteca sincronizados.
+A troca segura de instrumento usa `stopPart()` com fade curto e limpa vozes e pitch da parte antes do novo `InstrumentDef`. O Delay desconecta seus nós internos no `dispose()`, e retriggers/prévias de Drum Pads descartam a cadeia FX anterior. Program Change guarda Bank Select MSB/LSB por canal e tenta o banco de 14 bits com fallback ao banco 0. A persistência de favorito é agendada após a alteração.
 
-**Validação desta fase:** `pnpm check` aprovado; `pnpm test` aprovado com 105 testes executáveis e 1 ignorado; `pnpm engine:build` aprovado; `git diff --check` aprovado. Pendem testes perceptivos com áudio real, Android/WebView e controlador MIDI externo.
+**Validação P1:** `pnpm check`, `pnpm test` com 105 testes executáveis e 1 ignorado, `pnpm engine:build` e `git diff --check` aprovados. Áudio perceptivo, Android e MIDI OTG permaneceram pendentes.
+
+## Fase P2 — Loopfyli, MIDI realtime e estabilidade (2026-11-13)
+
+A auditoria confirmou que o scheduler usava `find()` e emitia somente o primeiro evento habilitado no mesmo step. Ele agora emite todos os eventos colidentes em ordem persistida. O editor mantém `selectedEventIndex` para evitar que edição, duplicação ou remoção misturem eventos com o mesmo início.
+
+No MIDI realtime, `MidiInput` agora rastreia entradas vinculadas, remove `onmidimessage` de dispositivos que desapareceram, fornece `dispose()` e é liberado/rearmado em `pagehide/pageshow`. Foram adicionadas regressões determinísticas para colisões Loopfyli e desconexão/dispose MIDI.
+
+**Validação P2:** `pnpm check` aprovado; `pnpm test` aprovado com 107 testes aprovados e 1 ignorado; `pnpm engine:build` aprovado; `git diff --check` aprovado. O processo Metro/Preview caiu com erro interno do Expo Metro (`DependencyGraph._onHasteChange`), portanto a prévia não foi declarada disponível. Android físico, MIDI externo e áudio perceptivo continuam pendentes.
+
+**GitHub:** `gh` está instalado, porém sem autenticação em nenhum host GitHub. Não foi possível confirmar repositório privado, proprietário ou colaboradores; nenhuma credencial, configuração ou colaborador foi alterado.

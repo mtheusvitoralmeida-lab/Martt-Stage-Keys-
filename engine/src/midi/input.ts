@@ -231,6 +231,7 @@ export class MidiInput {
   private access: MIDIAccess | null = null;
   private initPromise: Promise<boolean> | null = null;
   private devices: MidiDeviceInfo[] = [];
+  private boundInputs = new Map<string, MIDIInput>();
   available = false;
   error: string | null = null;
   sysexEnabled = false;
@@ -277,7 +278,9 @@ export class MidiInput {
   private refresh(): void {
     if (!this.access) return;
     const list: MidiDeviceInfo[] = [];
+    const currentIds = new Set<string>();
     this.access.inputs.forEach((input) => {
+      currentIds.add(input.id);
       list.push({
         id: input.id,
         name: input.name ?? "Dispositivo MIDI",
@@ -289,12 +292,30 @@ export class MidiInput {
         const decoded = decodeMidiMessage(ev.data, performance.now());
         if (decoded) this.handler.onEvent?.(decoded, input.name ?? "MIDI");
       };
+      this.boundInputs.set(input.id, input);
     });
+    for (const [id, input] of this.boundInputs) {
+      if (!currentIds.has(id)) {
+        input.onmidimessage = null;
+        this.boundInputs.delete(id);
+      }
+    }
     this.devices = list;
     this.handler.onDevices?.(list);
   }
 
   get deviceList(): MidiDeviceInfo[] {
     return this.devices;
+  }
+
+  dispose(): void {
+    for (const input of this.boundInputs.values()) input.onmidimessage = null;
+    this.boundInputs.clear();
+    if (this.access) this.access.onstatechange = null;
+    this.access = null;
+    this.initPromise = null;
+    this.devices = [];
+    this.available = false;
+    this.handler.onDevices?.([]);
   }
 }
